@@ -1,10 +1,10 @@
-const CACHE_NAME = 'buas-v3';
+const CACHE_NAME = 'buas-v4';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './assets/app-icon.svg',
-  './assets/login-hero.svg',
+  './ico.png',
+  './assets/buas-logo.png',
   './css/style.css',
   './js/config.js',
   './js/demo-data.js',

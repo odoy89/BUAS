@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#005b7f" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <title>BUAS — Bukti Antar Surat</title>
-  <link rel="icon" type="image/svg+xml" href="assets/app-icon.svg" />
-  <link rel="apple-touch-icon" href="assets/app-icon.svg" />
+  <title>BUAS — Aplikasi Bukti Antar Surat</title>
+  <link rel="icon" type="image/png" href="ico.png" />
+  <link rel="apple-touch-icon" href="ico.png" />
   <link rel="manifest" href="manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -23,19 +23,12 @@
   <section id="login-screen" class="login-screen">
     <div class="login-wrap">
       <div class="login-card login-card-hero">
-        <div class="login-hero-banner">
-          <img src="assets/login-hero.svg" alt="Ilustrasi Peta Pengantaran Surat BUAS" class="login-hero-img" />
-          <div class="login-hero-badge">BUAS • Monitoring TO</div>
+        <div class="login-logo-header">
+          <img src="assets/buas-logo.png" alt="BUAS - Aplikasi Bukti Antar Surat" class="login-buas-logo" />
         </div>
 
         <div class="login-card-inner">
-          <div class="login-brand">
-            <img src="assets/app-icon.svg" alt="Ikon Aplikasi BUAS" class="brand-icon-img" />
-            <div>
-              <h1>BUAS</h1>
-              <p>Bukti Antar Surat &amp; Eviden Lapangan</p>
-            </div>
-          </div>
+          <div class="login-subtitle">Masuk dengan akun petugas atau administrator</div>
 
           <div id="demo-banner" class="demo-banner hidden">
             <strong>Mode Demo Lokal</strong> — Hubungkan ke Google Spreadsheet lewat <code>js/config.js</code>.
@@ -76,7 +69,7 @@
     <!-- Top Header -->
     <header class="topbar">
       <div class="topbar-left">
-        <img src="assets/app-icon.svg" alt="BUAS" class="topbar-icon-img" />
+        <img src="ico.png" alt="BUAS" class="topbar-icon-img" />
         <div class="topbar-title-wrap">
           <div class="topbar-title">BUAS</div>
           <div class="topbar-sub">
@@ -188,9 +181,12 @@
           <!-- Dashboard Jam, Tanggal & Ringkasan Progress TO -->
           <div class="dashboard-hero">
             <div class="dash-clock-bar">
-              <div class="dash-greet-wrap">
-                <div id="dash-greeting" class="dash-greeting">Selamat Bekerja</div>
-                <div id="dash-date-full" class="dash-date-text">-</div>
+              <div class="dash-brand-left">
+                <img src="ico.png" alt="BUAS" class="dash-ico-img" />
+                <div class="dash-greet-wrap">
+                  <div id="dash-greeting" class="dash-greeting">Selamat Bekerja</div>
+                  <div id="dash-date-full" class="dash-date-text">-</div>
+                </div>
               </div>
               <div class="dash-live-clock">
                 <span class="live-dot" aria-hidden="true"></span>

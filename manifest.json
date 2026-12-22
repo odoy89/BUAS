@@ -1,5 +1,5 @@
 {
-  "name": "BUAS - Bukti Antar Surat",
+  "name": "BUAS - Aplikasi Bukti Antar Surat",
   "short_name": "BUAS",
   "description": "Aplikasi lapangan biller untuk pengantaran surat, eviden foto, peta titik TO, dan jalur rute terdekat.",
   "start_url": "./index.html",
@@ -9,9 +9,9 @@
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "assets/app-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "ico.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]
