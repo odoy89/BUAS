@@ -7,9 +7,11 @@
   const state = {
     session: null,
     customers: [],
+    units: [],
     reports: [],
     activeTab: 'map',
     filterStatus: 'ALL',
+    filterUnit: 'ALL',
     searchQuery: '',
     sortNearest: false,
     userLocation: null, // { lat, lng, accuracy }
@@ -93,7 +95,8 @@
     $('app-shell').classList.remove('hidden');
 
     // Header user info
-    $('user-name-label').textContent = session.user.nama || session.user.username;
+    const unitInfo = session.user.unit && session.user.unit !== 'ALL' ? ` • ${session.user.unit}` : '';
+    $('user-name-label').textContent = (session.user.nama || session.user.username) + unitInfo;
     const badge = $('user-role-badge');
     badge.textContent = session.user.role === 'admin' ? 'ADMIN' : 'BILLER';
     badge.classList.toggle('admin', session.user.role === 'admin');
@@ -128,6 +131,17 @@
       }
 
       state.customers = res.customers || [];
+      // Bangun daftar Unit secara dinamis dari database (Master TO)
+      const unitSet = new Set(res.units || []);
+      state.customers.forEach((c) => {
+        if (c.unit) unitSet.add(c.unit);
+      });
+      state.units = [...unitSet].sort();
+      if (state.filterUnit !== 'ALL' && !state.units.includes(state.filterUnit)) {
+        state.filterUnit = 'ALL';
+      }
+      populateUnitSelectors();
+
       updateDashboardStats();
       renderCustomerList();
 
@@ -135,7 +149,7 @@
       if (state.activeRoute.length > 0) {
         rebuildActiveRouteQuietly();
       } else {
-        AppMap.renderCustomers(state.customers, {}, fitMap);
+        AppMap.renderCustomers(getUnitFilteredCustomers(), {}, fitMap);
       }
 
       if (state.session && state.session.user.role === 'admin') {
@@ -204,6 +218,22 @@
       window.open(url, '_blank', 'noopener');
     });
 
+    // List & Map Unit filters (sinkron antara Peta & Dashboard TO)
+    const onUnitChange = (val) => {
+      state.filterUnit = val;
+      $('map-filter-unit').value = val;
+      $('list-filter-unit').value = val;
+      updateDashboardStats();
+      renderCustomerList();
+      if (state.activeRoute.length > 0) {
+        clearRoute();
+      } else {
+        AppMap.renderCustomers(getUnitFilteredCustomers(), {}, true);
+      }
+    };
+    $('map-filter-unit').addEventListener('change', (e) => onUnitChange(e.target.value));
+    $('list-filter-unit').addEventListener('change', (e) => onUnitChange(e.target.value));
+
     // List filters & search
     $('search-input').addEventListener('input', (e) => {
       state.searchQuery = e.target.value.trim().toLowerCase();
@@ -270,6 +300,7 @@
       AppUtils.exportReportsToCsv(state.reports);
       AppUtils.showToast('File laporan Excel (CSV) berhasil diunduh.', 'success');
     });
+    $('admin-filter-unit').addEventListener('change', renderAdminReportsList);
     $('admin-filter-officer').addEventListener('change', renderAdminReportsList);
     $('admin-filter-distance').addEventListener('change', renderAdminReportsList);
 
@@ -318,6 +349,8 @@
     AppApi.clearSession();
     state.session = null;
     state.customers = [];
+    state.units = [];
+    state.filterUnit = 'ALL';
     state.reports = [];
     state.activeRoute = [];
     state.routeIndexMap = {};
@@ -327,10 +360,41 @@
     $('login-password').value = '';
   }
 
+  // ==================== FILTER UNIT DINAMIS ====================
+  function getUnitFilteredCustomers() {
+    if (!state.filterUnit || state.filterUnit === 'ALL') return state.customers;
+    return state.customers.filter((c) => c.unit === state.filterUnit);
+  }
+
+  function populateUnitSelectors() {
+    const hasMultipleUnits = state.units.length > 1;
+    const isAdmin = state.session && state.session.user.role === 'admin';
+    const showFilter = hasMultipleUnits || (isAdmin && state.units.length > 0);
+
+    $('map-unit-bar').classList.toggle('hidden', !showFilter);
+    $('list-filter-unit').classList.toggle('hidden', !showFilter);
+
+    const optsHtml =
+      `<option value="ALL">Semua Unit (${state.units.length})</option>` +
+      state.units.map((u) => `<option value="${AppUtils.escapeHtml(u)}">${AppUtils.escapeHtml(u)}</option>`).join('');
+
+    $('map-filter-unit').innerHTML = optsHtml;
+    $('list-filter-unit').innerHTML = optsHtml;
+    $('map-filter-unit').value = state.filterUnit;
+    $('list-filter-unit').value = state.filterUnit;
+
+    // Datalist saran unit untuk form Tambah TO & Tambah User Admin
+    const dl = $('unit-datalist');
+    if (dl) {
+      dl.innerHTML = state.units.map((u) => `<option value="${AppUtils.escapeHtml(u)}"></option>`).join('');
+    }
+  }
+
   // ==================== DASHBOARD & DAFTAR TO ====================
   function updateDashboardStats() {
-    const total = state.customers.length;
-    const done = state.customers.filter((c) => c.status === 'SUDAH').length;
+    const scoped = getUnitFilteredCustomers();
+    const total = scoped.length;
+    const done = scoped.filter((c) => c.status === 'SUDAH').length;
     const pending = total - done;
     const pct = total > 0 ? Math.round((done / total) * 100) : 0;
 
@@ -343,20 +407,21 @@
     $('stat-pending').textContent = pending;
     $('dash-percent').textContent = pct + '%';
     $('dash-progress-bar').style.width = pct + '%';
+    const unitLabel = state.filterUnit !== 'ALL' ? ` • Unit: ${state.filterUnit}` : '';
     $('dash-subtitle').textContent =
       state.session && state.session.user.role === 'admin'
-        ? 'Total seluruh TO gabungan semua biller'
-        : `Target Operasi Petugas: ${state.session ? state.session.user.nama : '-'}`;
+        ? `Total TO seluruh biller${unitLabel}`
+        : `Petugas: ${state.session ? state.session.user.nama : '-'}${unitLabel}`;
   }
 
   function renderCustomerList() {
     const container = $('customer-list');
     const q = state.searchQuery;
 
-    let items = state.customers.filter((c) => {
+    let items = getUnitFilteredCustomers().filter((c) => {
       if (state.filterStatus !== 'ALL' && c.status !== state.filterStatus) return false;
       if (q) {
-        const hay = `${c.idpel} ${c.nama} ${c.alamat} ${c.tarif}`.toLowerCase();
+        const hay = `${c.unit || ''} ${c.idpel} ${c.nama} ${c.alamat} ${c.tarif}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -400,6 +465,7 @@
             </div>
             <div class="cust-addr">${AppUtils.escapeHtml(c.alamat)}</div>
             <div class="cust-meta-row">
+              ${c.unit ? `<span class="meta-tag unit-tag">🏢 ${AppUtils.escapeHtml(c.unit)}</span>` : ''}
               <span class="meta-tag">${AppUtils.escapeHtml(c.tarif)} / ${AppUtils.escapeHtml(c.daya)} VA</span>
               ${orderBadge}
               ${distBadge}
@@ -420,11 +486,12 @@
 
   // ==================== JALUR PETA TO TERDEKAT / SEARAH JALAN ====================
   async function buildNearestRoute() {
-    const pending = state.customers.filter(
+    const scoped = getUnitFilteredCustomers();
+    const pending = scoped.filter(
       (c) => c.status !== 'SUDAH' && c.lat !== null && c.lng !== null && !isNaN(c.lat) && !isNaN(c.lng)
     );
     if (!pending.length) {
-      AppUtils.showToast('Semua TO sudah selesai diisi!', 'success');
+      AppUtils.showToast('Semua TO pada unit ini sudah selesai diisi!', 'success');
       clearRoute();
       return;
     }
@@ -449,7 +516,7 @@
       });
 
       // Render ulang pin dengan nomor urut 1, 2, 3...
-      AppMap.renderCustomers(state.customers, state.routeIndexMap, false);
+      AppMap.renderCustomers(scoped, state.routeIndexMap, false);
       renderCustomerList();
 
       // Hitung jalur jalan raya searah via OSRM
@@ -477,7 +544,8 @@
   }
 
   async function rebuildActiveRouteQuietly() {
-    const pending = state.customers.filter((c) => c.status !== 'SUDAH' && c.lat !== null && c.lng !== null);
+    const scoped = getUnitFilteredCustomers();
+    const pending = scoped.filter((c) => c.status !== 'SUDAH' && c.lat !== null && c.lng !== null);
     if (!pending.length) {
       clearRoute();
       return;
@@ -489,7 +557,7 @@
     state.routeIndexMap = {};
     ordered.forEach((c, idx) => (state.routeIndexMap[c.idpel] = idx + 1));
 
-    AppMap.renderCustomers(state.customers, state.routeIndexMap, false);
+    AppMap.renderCustomers(scoped, state.routeIndexMap, false);
     const waypoints = state.userLocation ? [{ lat: state.userLocation.lat, lng: state.userLocation.lng }] : [];
     ordered.forEach((c) => waypoints.push({ lat: c.lat, lng: c.lng }));
     const routeRes = await AppUtils.fetchOsrmRoadRoute(waypoints);
@@ -537,7 +605,7 @@
     state.activeRoute = [];
     state.routeIndexMap = {};
     AppMap.clearRoute();
-    AppMap.renderCustomers(state.customers, {}, false);
+    AppMap.renderCustomers(getUnitFilteredCustomers(), {}, false);
     $('route-panel').classList.add('hidden');
     $('btn-clear-route').classList.add('hidden');
     renderCustomerList();
@@ -567,6 +635,7 @@
 
     $('modal-cust-name').textContent = cust.nama || '-';
     $('modal-cust-idpel').textContent = 'IDPEL: ' + cust.idpel;
+    $('modal-cust-unit').textContent = cust.unit || '-';
     $('modal-cust-tarif').textContent = `${cust.tarif || '-'} / ${cust.daya || 0} VA`;
     $('modal-cust-assigned').textContent = cust.petugas_assigned || 'Semua Biller';
     $('modal-cust-alamat').textContent = cust.alamat || '-';
@@ -652,6 +721,7 @@
       const label = kind === 'eviden' ? 'EVIDEN ANTAR SURAT' : 'FOTO RUMAH';
       const compressed = await AppUtils.compressAndWatermarkImage(file, {
         label,
+        unit: state.selectedCustomer.unit || '',
         idpel: state.selectedCustomer.idpel,
         petugas: state.session.user.nama,
         waktu: AppUtils.formatNowIndo()
@@ -790,6 +860,32 @@
   function renderAdminView() {
     if (!state.session || state.session.user.role !== 'admin') return;
 
+    // 0. Rekap Per Unit (Dinamis sesuai Master TO)
+    const byUnit = {};
+    state.customers.forEach((c) => {
+      const key = c.unit || '(Tanpa Unit)';
+      if (!byUnit[key]) byUnit[key] = { total: 0, done: 0 };
+      byUnit[key].total++;
+      if (c.status === 'SUDAH') byUnit[key].done++;
+    });
+
+    $('admin-unit-summary').innerHTML = Object.keys(byUnit)
+      .sort()
+      .map((u) => {
+        const o = byUnit[u];
+        const pct = o.total ? Math.round((o.done / o.total) * 100) : 0;
+        return `
+          <div class="officer-card">
+            <strong>🏢 ${AppUtils.escapeHtml(u)}</strong>
+            <div class="officer-nums">Sudah: <b>${o.done}</b> • Belum: <b>${o.total - o.done}</b> • Total: <b>${o.total}</b> (${pct}%)</div>
+            <div class="progress-track" style="margin:0;background:#e2e8f0;height:6px;">
+              <div class="progress-fill" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join('') || '<div class="muted-text">Belum ada data unit.</div>';
+
     // 1. Rekap Per Petugas
     const byOfficer = {};
     state.customers.forEach((c) => {
@@ -817,7 +913,14 @@
       })
       .join('') || '<div class="muted-text">Belum ada data TO.</div>';
 
-    // 2. Dropdown filter petugas di laporan
+    // 2. Dropdown filter unit & petugas di laporan (dinamis dari database)
+    const selUnit = $('admin-filter-unit');
+    const prevUnit = selUnit.value;
+    const uniqueUnits = [...new Set([...state.units, ...state.reports.map((r) => r.unit).filter(Boolean)])].sort();
+    selUnit.innerHTML = `<option value="ALL">Semua Unit</option>` +
+      uniqueUnits.map((u) => `<option value="${AppUtils.escapeHtml(u)}">${AppUtils.escapeHtml(u)}</option>`).join('');
+    if (uniqueUnits.includes(prevUnit)) selUnit.value = prevUnit;
+
     const sel = $('admin-filter-officer');
     const prevVal = sel.value;
     const uniqueOfficers = [...new Set(state.reports.map((r) => r.petugas_username).filter(Boolean))].sort();
@@ -830,11 +933,13 @@
 
   function renderAdminReportsList() {
     const listEl = $('admin-report-list');
+    const unitFilter = $('admin-filter-unit').value;
     const officerFilter = $('admin-filter-officer').value;
     const distFilter = $('admin-filter-distance').value;
     const warnLimit = window.APP_CONFIG.ADMIN_DISTANCE_WARN_METERS || 100;
 
     const filtered = state.reports.filter((r) => {
+      if (unitFilter !== 'ALL' && r.unit !== unitFilter) return false;
       if (officerFilter !== 'ALL' && r.petugas_username !== officerFilter) return false;
       if (distFilter === 'WARN' && !(r.jarak_dari_pelanggan_m != null && r.jarak_dari_pelanggan_m > warnLimit)) return false;
       if (distFilter === 'OK' && !(r.jarak_dari_pelanggan_m != null && r.jarak_dari_pelanggan_m <= warnLimit)) return false;
@@ -865,7 +970,7 @@
             <div class="report-card-top">
               <div>
                 <strong>${AppUtils.escapeHtml(r.nama)}</strong>
-                <div class="cust-idpel">${AppUtils.escapeHtml(r.idpel)} • ${AppUtils.escapeHtml(r.tarif)}/${AppUtils.escapeHtml(r.daya)} VA</div>
+                <div class="cust-idpel">${r.unit ? AppUtils.escapeHtml(r.unit) + ' • ' : ''}${AppUtils.escapeHtml(r.idpel)} • ${AppUtils.escapeHtml(r.tarif)}/${AppUtils.escapeHtml(r.daya)} VA</div>
                 <div class="muted-text">${AppUtils.escapeHtml(r.alamat)}</div>
               </div>
               ${distBadge}
@@ -909,6 +1014,7 @@
   async function handleSingleToSubmit(e) {
     e.preventDefault();
     const item = {
+      unit: $('add-unit').value.trim(),
       idpel: $('add-idpel').value.trim(),
       nama: $('add-nama').value.trim(),
       tarif: $('add-tarif').value.trim(),
@@ -985,7 +1091,7 @@
         password: $('new-u-password').value,
         nama: $('new-u-nama').value.trim(),
         role: $('new-u-role').value,
-        rayon: $('new-u-rayon').value.trim()
+        unit: $('new-u-unit').value.trim() || 'ALL'
       });
       if (!res.ok) {
         AppUtils.showToast(res.error || 'Gagal menambah user.', 'error');

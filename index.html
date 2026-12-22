@@ -80,7 +80,7 @@
     <main class="main-content">
       <!-- ==================== TAB 1: PETA & JALUR ==================== -->
       <section id="view-map" class="view active">
-        <!-- Ringkasan Dashboard Mini di atas peta -->
+        <!-- Ringkasan Dashboard Mini + Filter Unit Dinamis di atas peta -->
         <div class="map-stats-bar">
           <div class="mini-stat total">
             <span class="mini-num" id="map-stat-total">0</span>
@@ -94,6 +94,12 @@
             <span class="mini-num" id="map-stat-pending">0</span>
             <span class="mini-lbl">Belum</span>
           </div>
+        </div>
+        <div id="map-unit-bar" class="unit-filter-bar hidden">
+          <label for="map-filter-unit">🏢 Unit:</label>
+          <select id="map-filter-unit" class="select-sm unit-select">
+            <option value="ALL">Semua Unit</option>
+          </select>
         </div>
 
         <!-- Area Peta Leaflet -->
@@ -170,7 +176,12 @@
 
           <!-- Pencarian & Filter -->
           <div class="toolbar">
-            <input id="search-input" type="search" class="search-input" placeholder="Cari IDPEL, Nama, atau Alamat..." />
+            <div class="search-row">
+              <input id="search-input" type="search" class="search-input" placeholder="Cari Unit, IDPEL, Nama, atau Alamat..." />
+              <select id="list-filter-unit" class="select-sm unit-select-list hidden" title="Filter berdasarkan Unit">
+                <option value="ALL">Semua Unit</option>
+              </select>
+            </div>
             <div class="filter-chips">
               <button class="chip active" data-filter="ALL">Semua</button>
               <button class="chip" data-filter="BELUM">🔴 Belum</button>
@@ -199,6 +210,12 @@
             </div>
           </div>
 
+          <!-- Rekap Per Unit (Dinamis sesuai Master TO) -->
+          <div class="card-block">
+            <h3 class="block-title">Rekap Progress Per Unit</h3>
+            <div id="admin-unit-summary" class="officer-grid"></div>
+          </div>
+
           <!-- Rekap Per Petugas -->
           <div class="card-block">
             <h3 class="block-title">Rekap Progress Per Petugas</h3>
@@ -210,6 +227,9 @@
             <div class="report-head">
               <h3 class="block-title">Laporan Eviden &amp; Verifikasi GPS Input (Hidden)</h3>
               <div class="report-filters">
+                <select id="admin-filter-unit" class="select-sm">
+                  <option value="ALL">Semua Unit</option>
+                </select>
                 <select id="admin-filter-officer" class="select-sm">
                   <option value="ALL">Semua Petugas</option>
                 </select>
@@ -260,7 +280,8 @@
       <div class="modal-body">
         <!-- Info Data Pelanggan -->
         <div class="info-card">
-          <div class="info-grid">
+          <div class="info-grid-3">
+            <div><span class="k">Unit</span><strong id="modal-cust-unit">-</strong></div>
             <div><span class="k">Tarif / Daya</span><strong id="modal-cust-tarif">-</strong></div>
             <div><span class="k">Petugas</span><strong id="modal-cust-assigned">-</strong></div>
           </div>
@@ -403,6 +424,11 @@
         </div>
 
         <form id="single-to-form" class="form-stack">
+          <div class="field">
+            <label>Unit (Sesuai Master TO) *</label>
+            <input id="add-unit" list="unit-datalist" required placeholder="Contoh: ULP TANJUNG KARANG" />
+            <datalist id="unit-datalist"></datalist>
+          </div>
           <div class="grid-2">
             <div class="field">
               <label>IDPEL *</label>
@@ -457,7 +483,7 @@
         <div id="csv-import-pane" class="form-stack hidden">
           <p class="muted-text">
             Format kolom CSV (baris pertama header):<br/>
-            <code>idpel,nama,tarif,daya,alamat,lat,lng,foto_kwh,foto_bangunan,petugas_assigned</code>
+            <code>unit,idpel,nama,tarif,daya,alamat,lat,lng,foto_kwh,foto_bangunan,petugas_assigned</code>
           </p>
           <input id="input-csv-file" type="file" accept=".csv,text/csv" />
           <div id="csv-preview-info" class="muted-text"></div>
@@ -504,8 +530,8 @@
               </select>
             </div>
             <div class="field">
-              <label>Rayon / ULP</label>
-              <input id="new-u-rayon" placeholder="RAYON-A" />
+              <label>Unit (ALL = Semua Unit)</label>
+              <input id="new-u-unit" list="unit-datalist" placeholder="Contoh: ULP TANJUNG KARANG / ALL" value="ALL" />
             </div>
           </div>
           <button type="submit" class="btn btn-primary btn-lg">Simpan Akun</button>

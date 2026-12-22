@@ -5,7 +5,7 @@
  */
 window.AppApi = (function () {
   const SESSION_KEY = 'biller_session_v1';
-  const DEMO_DB_KEY = 'biller_demo_db_v1';
+  const DEMO_DB_KEY = 'biller_demo_db_v2';
 
   function isDemoMode() {
     const cfg = window.APP_CONFIG || {};
@@ -68,7 +68,7 @@ window.AppApi = (function () {
       return {
         ok: true,
         token: 'demo-token-' + found.username + '-' + Date.now(),
-        user: { username: found.username, nama: found.nama, role: found.role, rayon: found.rayon },
+        user: { username: found.username, nama: found.nama, role: found.role, unit: found.unit || 'ALL' },
         expiresAt: new Date(Date.now() + 16 * 3600 * 1000).toISOString()
       };
     }
@@ -100,9 +100,14 @@ window.AppApi = (function () {
         reportMap[rep.idpel] = clean;
       });
 
+      const sessUnitUpper = String(sess.user.unit || '').trim().toUpperCase();
       const list = db.customers
         .filter((c) => {
           if (sess.user.role === 'admin') return true;
+          const cUnit = String(c.unit || '').trim().toUpperCase();
+          if (sessUnitUpper && sessUnitUpper !== 'ALL' && cUnit && cUnit !== sessUnitUpper) {
+            return false;
+          }
           const assigned = (c.petugas_assigned || '').toLowerCase();
           return !assigned || assigned === 'all' || assigned === sess.user.username;
         })
@@ -112,7 +117,8 @@ window.AppApi = (function () {
           eviden: reportMap[c.idpel] || null
         }));
 
-      return { ok: true, customers: list };
+      const units = [...new Set(list.map((c) => c.unit).filter(Boolean))].sort();
+      return { ok: true, units, customers: list };
     }
 
     if (action === 'submitEviden') {
@@ -135,6 +141,7 @@ window.AppApi = (function () {
       const rep = {
         id_laporan: idLap,
         waktu_input: nowStr,
+        unit: cust.unit || '',
         idpel: cust.idpel,
         nama: cust.nama,
         tarif: cust.tarif,
@@ -213,7 +220,7 @@ window.AppApi = (function () {
         password: payload.password,
         nama: payload.nama,
         role: payload.role || 'biller',
-        rayon: payload.rayon || '',
+        unit: payload.unit || 'ALL',
         aktif: 'YA'
       });
       saveDemoDb(db);

@@ -1,6 +1,6 @@
 /**
  * DATA DEMO REALISTIS (Aktif hanya jika APP_CONFIG.DEMO_MODE = true)
- * Memudahkan pengujian seluruh fitur (Biller & Admin) langsung di browser.
+ * Daftar Unit otomatis dibaca dinamis dari Master TO di database.
  */
 window.DEMO_SEED = (function () {
   function svgPlaceholder(title, subtitle, bg1, bg2, iconType) {
@@ -33,21 +33,21 @@ window.DEMO_SEED = (function () {
   }
 
   const users = [
-    { username: 'admin', password: '123', nama: 'Administrator ULP', role: 'admin', rayon: 'ALL', aktif: 'YA' },
-    { username: 'biller1', password: '123', nama: 'Asep Suryana', role: 'biller', rayon: 'RAYON-A', aktif: 'YA' },
-    { username: 'biller2', password: '123', nama: 'Budi Santoso', role: 'biller', rayon: 'RAYON-B', aktif: 'YA' }
+    { username: 'admin', password: '123', nama: 'Administrator', role: 'admin', unit: 'ALL', aktif: 'YA' },
+    { username: 'biller1', password: '123', nama: 'Asep Suryana', role: 'biller', unit: 'ULP TANJUNG KARANG', aktif: 'YA' },
+    { username: 'biller2', password: '123', nama: 'Budi Santoso', role: 'biller', unit: 'ULP TELUK BETUNG', aktif: 'YA' }
   ];
 
-  // Titik pelanggan di area pusat kota (searah jalan) untuk demo rute TO terdekat
   const customers = [
     {
+      unit: 'ULP TANJUNG KARANG',
       idpel: '531001234501',
       nama: 'H. Dedi Mulyadi',
       tarif: 'R1',
       daya: 1300,
-      alamat: 'Jl. Merdeka No. 12, Kel. Babakan Ciamis',
-      lat: -6.91285,
-      lng: 107.61042,
+      alamat: 'Jl. Radin Intan No. 12, Tanjung Karang',
+      lat: -5.41752,
+      lng: 105.25831,
       foto_kwh: svgPlaceholder('Foto kWh Meter', 'IDPEL 531001234501 • R1/1300 VA', '#0f4c75', '#1b6ca8', 'kwh'),
       foto_bangunan: svgPlaceholder('Foto Bangunan', 'Rumah Pagar Hitam • No. 12', '#1e3a5f', '#0f766e', 'house'),
       petugas_assigned: 'biller1',
@@ -55,13 +55,14 @@ window.DEMO_SEED = (function () {
       updated_at: ''
     },
     {
+      unit: 'ULP TANJUNG KARANG',
       idpel: '531001234502',
       nama: 'Siti Aminah',
       tarif: 'R1M',
       daya: 900,
-      alamat: 'Jl. Braga No. 45, Kel. Braga',
-      lat: -6.91672,
-      lng: 107.60932,
+      alamat: 'Jl. Kartini No. 45, Tanjung Karang',
+      lat: -5.41482,
+      lng: 105.25591,
       foto_kwh: svgPlaceholder('Foto kWh Meter', 'IDPEL 531001234502 • R1M/900 VA', '#0f4c75', '#2563eb', 'kwh'),
       foto_bangunan: svgPlaceholder('Foto Bangunan', 'Ruko Cat Krem • No. 45', '#0f766e', '#115e59', 'house'),
       petugas_assigned: 'biller1',
@@ -69,13 +70,14 @@ window.DEMO_SEED = (function () {
       updated_at: ''
     },
     {
+      unit: 'ULP TANJUNG KARANG',
       idpel: '531001234503',
       nama: 'Toko Makmur Jaya',
       tarif: 'B1',
       daya: 2200,
-      alamat: 'Jl. Asia Afrika No. 88, Kel. Cikawao',
-      lat: -6.92115,
-      lng: 107.61195,
+      alamat: 'Jl. Ahmad Yani No. 88, Tanjung Karang',
+      lat: -5.42015,
+      lng: 105.26095,
       foto_kwh: svgPlaceholder('Foto kWh Meter', 'IDPEL 531001234503 • B1/2200 VA', '#1e40af', '#0284c7', 'kwh'),
       foto_bangunan: svgPlaceholder('Foto Bangunan', 'Toko Roller Door Biru • No. 88', '#334155', '#0f4c75', 'house'),
       petugas_assigned: 'biller1',
@@ -83,13 +85,14 @@ window.DEMO_SEED = (function () {
       updated_at: '2026-12-22 08:15:20'
     },
     {
+      unit: 'ULP TANJUNG KARANG',
       idpel: '531001234504',
       nama: 'Rudi Hartono',
       tarif: 'R2',
       daya: 3500,
-      alamat: 'Jl. Naripan No. 34, Kel. Kebon Pisang',
-      lat: -6.91892,
-      lng: 107.61435,
+      alamat: 'Jl. Diponegoro No. 34, Tanjung Karang',
+      lat: -5.42292,
+      lng: 105.26335,
       foto_kwh: svgPlaceholder('Foto kWh Meter', 'IDPEL 531001234504 • R2/3500 VA', '#0f4c75', '#0e7490', 'kwh'),
       foto_bangunan: svgPlaceholder('Foto Bangunan', 'Rumah Tingkat Putih • No. 34', '#1e293b', '#0f766e', 'house'),
       petugas_assigned: 'biller1',
@@ -97,13 +100,14 @@ window.DEMO_SEED = (function () {
       updated_at: ''
     },
     {
+      unit: 'ULP TANJUNG KARANG',
       idpel: '531001234505',
       nama: 'Warung Bu Yati',
       tarif: 'B1',
       daya: 1300,
-      alamat: 'Jl. Sunda No. 19, Kel. Kebon Pisang',
-      lat: -6.91735,
-      lng: 107.61725,
+      alamat: 'Jl. Sudirman No. 19, Enggal',
+      lat: -5.42135,
+      lng: 105.26625,
       foto_kwh: svgPlaceholder('Foto kWh Meter', 'IDPEL 531001234505 • B1/1300 VA', '#0369a1', '#0f4c75', 'kwh'),
       foto_bangunan: svgPlaceholder('Foto Bangunan', 'Warung Pojok Kanopi Hijau', '#065f46', '#0f766e', 'house'),
       petugas_assigned: 'biller1',
@@ -111,27 +115,14 @@ window.DEMO_SEED = (function () {
       updated_at: ''
     },
     {
-      idpel: '531001234506',
-      nama: 'Agus Setiawan',
-      tarif: 'R1',
-      daya: 2200,
-      alamat: 'Jl. Veteran No. 7, Kel. Kebon Pisang',
-      lat: -6.91548,
-      lng: 107.61510,
-      foto_kwh: svgPlaceholder('Foto kWh Meter', 'IDPEL 531001234506 • R1/2200 VA', '#1d4ed8', '#0284c7', 'kwh'),
-      foto_bangunan: svgPlaceholder('Foto Bangunan', 'Rumah Pagar Kayu • No. 7', '#334155', '#1e3a8a', 'house'),
-      petugas_assigned: 'biller1',
-      status: 'BELUM',
-      updated_at: ''
-    },
-    {
+      unit: 'ULP TANJUNG KARANG',
       idpel: '531001234507',
       nama: 'Nining Suryani',
       tarif: 'R1',
       daya: 900,
-      alamat: 'Jl. Lembong No. 22, Kel. Braga',
-      lat: -6.91592,
-      lng: 107.61225,
+      alamat: 'Jl. Majapahit No. 22, Enggal',
+      lat: -5.41942,
+      lng: 105.26285,
       foto_kwh: svgPlaceholder('Foto kWh Meter', 'IDPEL 531001234507 • R1/900 VA', '#0f4c75', '#155e75', 'kwh'),
       foto_bangunan: svgPlaceholder('Foto Bangunan', 'Rumah Teras Keramik • No. 22', '#0f172a', '#1e3a5f', 'house'),
       petugas_assigned: 'biller1',
@@ -139,16 +130,32 @@ window.DEMO_SEED = (function () {
       updated_at: '2026-12-22 08:28:05'
     },
     {
+      unit: 'ULP TELUK BETUNG',
       idpel: '531001234508',
       nama: 'CV Cahaya Abadi',
       tarif: 'B2',
       daya: 6600,
-      alamat: 'Jl. Tamblong No. 55, Kel. Kebon Pisang',
-      lat: -6.91995,
-      lng: 107.61310,
+      alamat: 'Jl. Ikan Hiu No. 55, Teluk Betung',
+      lat: -5.44423,
+      lng: 105.26242,
       foto_kwh: svgPlaceholder('Foto kWh Meter', 'IDPEL 531001234508 • B2/6600 VA', '#1e3a8a', '#0369a1', 'kwh'),
       foto_bangunan: svgPlaceholder('Foto Bangunan', 'Kantor 2 Lantai Kaca', '#1e293b', '#0f4c75', 'house'),
       petugas_assigned: 'biller2',
+      status: 'BELUM',
+      updated_at: ''
+    },
+    {
+      unit: 'ULP WAY HALIM',
+      idpel: '531001234509',
+      nama: 'Hendra Wijaya',
+      tarif: 'R1',
+      daya: 2200,
+      alamat: 'Jl. Kimaja No. 14, Way Halim',
+      lat: -5.38865,
+      lng: 105.27410,
+      foto_kwh: svgPlaceholder('Foto kWh Meter', 'IDPEL 531001234509 • R1/2200 VA', '#1d4ed8', '#0284c7', 'kwh'),
+      foto_bangunan: svgPlaceholder('Foto Bangunan', 'Rumah Pagar Kayu • No. 14', '#334155', '#1e3a8a', 'house'),
+      petugas_assigned: '',
       status: 'BELUM',
       updated_at: ''
     }
@@ -158,38 +165,40 @@ window.DEMO_SEED = (function () {
     {
       id_laporan: 'LAP-20261222-081520-4503',
       waktu_input: '2026-12-22 08:15:20',
+      unit: 'ULP TANJUNG KARANG',
       idpel: '531001234503',
       nama: 'Toko Makmur Jaya',
       tarif: 'B1',
       daya: 2200,
-      alamat: 'Jl. Asia Afrika No. 88, Kel. Cikawao',
+      alamat: 'Jl. Ahmad Yani No. 88, Tanjung Karang',
       petugas_username: 'biller1',
       petugas_nama: 'Asep Suryana',
       status_serah: 'Diterima penghuni/wakil pelanggan',
       keterangan: 'Diterima kasir toko atas nama Ibu Rina',
       foto_eviden_url: svgPlaceholder('Foto Eviden Antar Surat', 'IDPEL 531001234503 • Diterima Wakil', '#047857', '#0f766e', 'kwh'),
-      foto_rumah_url: svgPlaceholder('Foto Rumah Pelanggan', 'Jl. Asia Afrika No. 88', '#0f4c75', '#0369a1', 'house'),
-      gps_pelanggan: '-6.92115,107.61195',
-      gps_input_hidden: '-6.92121,107.61199',
+      foto_rumah_url: svgPlaceholder('Foto Rumah Pelanggan', 'Jl. Ahmad Yani No. 88', '#0f4c75', '#0369a1', 'house'),
+      gps_pelanggan: '-5.42015,105.26095',
+      gps_input_hidden: '-5.42021,105.26099',
       akurasi_gps_m: 12,
       jarak_dari_pelanggan_m: 8
     },
     {
       id_laporan: 'LAP-20261222-082805-4507',
       waktu_input: '2026-12-22 08:28:05',
+      unit: 'ULP TANJUNG KARANG',
       idpel: '531001234507',
       nama: 'Nining Suryani',
       tarif: 'R1',
       daya: 900,
-      alamat: 'Jl. Lembong No. 22, Kel. Braga',
+      alamat: 'Jl. Majapahit No. 22, Enggal',
       petugas_username: 'biller1',
       petugas_nama: 'Asep Suryana',
       status_serah: 'Diselipkan di bangunan / pagar',
       keterangan: 'Rumah kosong, surat diselipkan di sela pagar besi',
       foto_eviden_url: svgPlaceholder('Foto Eviden Antar Surat', 'IDPEL 531001234507 • Diselipkan Pagar', '#b45309', '#d97706', 'kwh'),
-      foto_rumah_url: svgPlaceholder('Foto Rumah Pelanggan', 'Jl. Lembong No. 22', '#1e3a5f', '#0f766e', 'house'),
-      gps_pelanggan: '-6.91592,107.61225',
-      gps_input_hidden: '-6.91445,107.61340',
+      foto_rumah_url: svgPlaceholder('Foto Rumah Pelanggan', 'Jl. Majapahit No. 22', '#1e3a5f', '#0f766e', 'house'),
+      gps_pelanggan: '-5.41942,105.26285',
+      gps_input_hidden: '-5.41795,105.26400',
       akurasi_gps_m: 18,
       jarak_dari_pelanggan_m: 207
     }

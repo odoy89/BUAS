@@ -100,8 +100,9 @@ window.AppMap = (function () {
       });
 
       // Tooltip singkat saat hover desktop
+      const unitLine = c.unit ? `<small>${window.AppUtils.escapeHtml(c.unit)}</small><br>` : '';
       marker.bindTooltip(
-        `<strong>${window.AppUtils.escapeHtml(c.nama)}</strong><br>${window.AppUtils.escapeHtml(c.idpel)} (${isDone ? 'SUDAH' : 'BELUM'})`,
+        `${unitLine}<strong>${window.AppUtils.escapeHtml(c.nama)}</strong><br>${window.AppUtils.escapeHtml(c.idpel)} (${isDone ? 'SUDAH' : 'BELUM'})`,
         { direction: 'top', offset: [0, -28] }
       );
 

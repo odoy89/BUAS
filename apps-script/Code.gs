@@ -2,23 +2,22 @@
  * ============================================================================
  * APLIKASI BILLER PLN - BACKEND GOOGLE APPS SCRIPT (Spreadsheet + Google Drive)
  * ============================================================================
+ * Skema Master TO mendukung kolom `unit` dinamis sesuai database Spreadsheet.
+ *
  * Fitur Keamanan & Stabilitas:
  * 1. Autentikasi token sesi di server (Sheet SESSIONS) & hash password SHA-256.
  * 2. Strict Role Filtering: GPS Aktual saat input (gps_input_hidden) TIDAK
  *    PERNAH dikirim ke frontend untuk role 'biller', hanya untuk 'admin'.
- * 3. LockService untuk mencegah data bentrok saat banyak biller input bersamaan.
- * 4. Penyimpanan foto eviden & rumah otomatis terorganisir per bulan di Drive.
- * 5. Kompatibel dengan Frontend PWA mandiri (tanpa iframe Apps Script) sehingga
- *    GPS dan kamera HP berjalan lancar.
+ * 3. Filter Unit & Petugas otomatis: Biller hanya melihat TO sesuai `unit`
+ *    (jika diisi) dan/atau `petugas_assigned` miliknya. Admin melihat semua unit.
+ * 4. LockService mencegah data bentrok saat banyak biller input bersamaan.
+ * 5. Foto eviden & rumah otomatis tersimpan per bulan di Google Drive.
  *
- * CARA SETUP PERTAMA KALI:
- * 1. Buka Google Spreadsheet baru -> menu Extensions -> Apps Script.
- * 2. Paste seluruh kode ini ke file Code.gs, lalu Simpan (Ctrl+S).
- * 3. Pilih fungsi `setupSpreadsheet` di toolbar atas -> klik Run (izinkan akses).
- * 4. Klik Deploy -> New deployment -> pilih tipe "Web app":
- *    - Execute as: Me
- *    - Who has access: Anyone
- * 5. Copy URL Web App yang muncul, lalu tempel ke file `js/config.js` di frontend.
+ * CARA SETUP:
+ * 1. Paste kode ini ke Code.gs / Kode.gs -> Simpan (Ctrl+S).
+ * 2. Jalankan fungsi `setupSpreadsheet` (atau `resetAndSetupSpreadsheet` jika
+ *    sebelumnya sudah pernah menjalankan versi lama tanpa kolom `unit`).
+ * 3. Terapkan -> Deployment baru -> Aplikasi web (Execute as: Me, Access: Anyone).
  */
 
 var SHEET_USERS = 'USERS';
@@ -26,16 +25,16 @@ var SHEET_PELANGGAN = 'DATA_PELANGGAN';
 var SHEET_LAPORAN = 'LAPORAN_EVIDEN';
 var SHEET_SESSIONS = 'SESSIONS';
 var DRIVE_ROOT_FOLDER_NAME = 'EVIDEN_BILLER_PLN';
-var SESSION_HOURS = 16; // Masa berlaku login biller/admin (jam)
+var SESSION_HOURS = 16;
 
 /**
- * Jalankan fungsi ini SEKALI saja dari editor Apps Script untuk membuat semua
- * sheet, header, akun contoh, data pelanggan contoh, dan folder Google Drive.
+ * Jalankan fungsi ini SEKALI untuk membuat seluruh sheet, header (termasuk
+ * kolom `unit`), akun contoh, data contoh, dan folder Google Drive.
  */
 function setupSpreadsheet() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  // 1. Sheet USERS
+  // 1. Sheet USERS (kolom `unit` = ALL untuk akses semua unit, atau nama unit tertentu)
   var shUsers = getOrCreateSheet_(ss, SHEET_USERS);
   if (shUsers.getLastRow() === 0) {
     shUsers.appendRow([
@@ -43,21 +42,21 @@ function setupSpreadsheet() {
       'password_hash',
       'nama_petugas',
       'role',
-      'rayon',
+      'unit',
       'aktif'
     ]);
     formatHeader_(shUsers, '#0f4c75');
 
-    // Akun default (segera ganti password di spreadsheet setelah uji coba!)
-    shUsers.appendRow(['admin', hashPassword_('admin123'), 'Administrator ULP', 'admin', 'ALL', 'YA']);
-    shUsers.appendRow(['biller1', hashPassword_('123456'), 'Asep Suryana', 'biller', 'RAYON-A', 'YA']);
-    shUsers.appendRow(['biller2', hashPassword_('123456'), 'Budi Santoso', 'biller', 'RAYON-B', 'YA']);
+    shUsers.appendRow(['admin', hashPassword_('admin123'), 'Administrator', 'admin', 'ALL', 'YA']);
+    shUsers.appendRow(['biller1', hashPassword_('123456'), 'Asep Suryana', 'biller', 'ULP TANJUNG KARANG', 'YA']);
+    shUsers.appendRow(['biller2', hashPassword_('123456'), 'Budi Santoso', 'biller', 'ULP TELUK BETUNG', 'YA']);
   }
 
-  // 2. Sheet DATA_PELANGGAN (Master TO)
+  // 2. Sheet DATA_PELANGGAN (Master TO: kolom `unit` paling depan sesuai alur)
   var shPel = getOrCreateSheet_(ss, SHEET_PELANGGAN);
   if (shPel.getLastRow() === 0) {
     shPel.appendRow([
+      'unit',
       'idpel',
       'nama',
       'tarif',
@@ -73,30 +72,30 @@ function setupSpreadsheet() {
     ]);
     formatHeader_(shPel, '#0f4c75');
 
-    // Contoh 3 data TO awal
     shPel.appendRow([
-      '531001234501', 'H. Dedi Mulyadi', 'R1', 1300,
-      'Jl. Merdeka No. 12, Kel. Sukamaju', -6.914744, 107.609810,
+      'ULP TANJUNG KARANG', '531001234501', 'H. Dedi Mulyadi', 'R1', 1300,
+      'Jl. Radin Intan No. 12, Tanjung Karang', -5.417520, 105.258310,
       '', '', 'biller1', 'BELUM', ''
     ]);
     shPel.appendRow([
-      '531001234502', 'Siti Aminah', 'R1M', 900,
-      'Jl. Braga No. 45, Kel. Braga', -6.917828, 107.609318,
+      'ULP TANJUNG KARANG', '531001234502', 'Siti Aminah', 'R1M', 900,
+      'Jl. Kartini No. 45, Tanjung Karang', -5.414820, 105.255910,
       '', '', 'biller1', 'BELUM', ''
     ]);
     shPel.appendRow([
-      '531001234503', 'Toko Makmur Jaya', 'B1', 2200,
-      'Jl. Asia Afrika No. 88, Kel. Cikawao', -6.921231, 107.611420,
-      '', '', 'biller1', 'BELUM', ''
+      'ULP TELUK BETUNG', '531001234503', 'Toko Makmur Jaya', 'B1', 2200,
+      'Jl. Ikan Hiu No. 88, Teluk Betung', -5.444230, 105.262420,
+      '', '', 'biller2', 'BELUM', ''
     ]);
   }
 
-  // 3. Sheet LAPORAN_EVIDEN (Hasil Input Lapangan + Hidden GPS)
+  // 3. Sheet LAPORAN_EVIDEN (Hasil Input Lapangan + Unit + Hidden GPS)
   var shLap = getOrCreateSheet_(ss, SHEET_LAPORAN);
   if (shLap.getLastRow() === 0) {
     shLap.appendRow([
       'id_laporan',
       'waktu_input',
+      'unit',
       'idpel',
       'nama',
       'tarif',
@@ -116,24 +115,32 @@ function setupSpreadsheet() {
     formatHeader_(shLap, '#1b6ca8');
   }
 
-  // 4. Sheet SESSIONS (disembunyikan agar tidak teredit manual)
+  // 4. Sheet SESSIONS (disembunyikan)
   var shSess = getOrCreateSheet_(ss, SHEET_SESSIONS);
   if (shSess.getLastRow() === 0) {
-    shSess.appendRow(['token', 'username', 'nama_petugas', 'role', 'rayon', 'expires_at']);
+    shSess.appendRow(['token', 'username', 'nama_petugas', 'role', 'unit', 'expires_at']);
     formatHeader_(shSess, '#334155');
     shSess.hideSheet();
   }
 
-  // 5. Folder Google Drive untuk foto eviden
   var folder = getOrCreateRootFolder_();
-
   Logger.log('Setup selesai! Folder Drive: ' + folder.getUrl());
 }
 
 /**
- * Helper untuk membuat hash password baru jika Admin ingin menambah user manual.
- * Cara pakai: isi password di bawah lalu jalankan fungsi ini dan lihat Execution Log.
+ * Jalankan fungsi ini HANYA jika sebelumnya sudah pernah menjalankan setup lama
+ * tanpa kolom `unit` dan ingin mereset ulang struktur sheet dari nol.
  */
+function resetAndSetupSpreadsheet() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var names = [SHEET_USERS, SHEET_PELANGGAN, SHEET_LAPORAN, SHEET_SESSIONS];
+  for (var i = 0; i < names.length; i++) {
+    var sh = ss.getSheetByName(names[i]);
+    if (sh) sh.clear();
+  }
+  setupSpreadsheet();
+}
+
 function generatePasswordHashDemo() {
   var plain = 'passwordBaru123';
   Logger.log('Hash untuk "' + plain + '": ' + hashPassword_(plain));
@@ -148,7 +155,7 @@ function doGet(e) {
   if (action === 'ping') {
     return jsonResponse_({
       ok: true,
-      service: 'PLN Biller API (Google Sheets)',
+      service: 'PLN Biller API (Google Sheets + Unit)',
       timestamp: new Date().toISOString()
     });
   }
@@ -165,7 +172,6 @@ function doPost(e) {
       return jsonResponse_(handleLogin_(body));
     }
 
-    // Semua endpoint selain login wajib memiliki token valid
     var session = verifySession_(body.token);
     if (!session) {
       return jsonResponse_({ ok: false, code: 'UNAUTHORIZED', error: 'Sesi habis atau tidak valid. Silakan login ulang.' });
@@ -223,7 +229,7 @@ function handleLogin_(body) {
     var rowPass = String(data[i][1] || '').trim();
     var rowNama = String(data[i][2] || '').trim();
     var rowRole = String(data[i][3] || 'biller').trim().toLowerCase();
-    var rowRayon = String(data[i][4] || '').trim();
+    var rowUnit = String(data[i][4] || 'ALL').trim();
     var rowAktif = String(data[i][5] || 'YA').trim().toUpperCase();
 
     if (rowUser === username) {
@@ -231,7 +237,6 @@ function handleLogin_(body) {
         return { ok: false, error: 'Akun Anda dinonaktifkan. Hubungi Administrator.' };
       }
 
-      // Mendukung hash SHA-256 maupun password teks biasa jika admin input cepat di Sheet
       var valid = (rowPass === hashedInput) || (rowPass === password);
       if (!valid) {
         return { ok: false, error: 'Password salah.' };
@@ -245,7 +250,7 @@ function handleLogin_(body) {
       try {
         var shSess = getOrCreateSheet_(ss, SHEET_SESSIONS);
         cleanupExpiredSessions_(shSess);
-        shSess.appendRow([token, rowUser, rowNama, rowRole, rowRayon, expiresAt]);
+        shSess.appendRow([token, rowUser, rowNama, rowRole, rowUnit, expiresAt]);
       } finally {
         lock.releaseLock();
       }
@@ -257,7 +262,7 @@ function handleLogin_(body) {
           username: rowUser,
           nama: rowNama,
           role: rowRole,
-          rayon: rowRayon
+          unit: rowUnit
         },
         expiresAt: expiresAt
       };
@@ -288,10 +293,10 @@ function handleLogout_(token) {
 }
 
 /**
- * Mengambil daftar pelanggan (TO).
- * - Admin: melihat semua pelanggan + ringkasan laporan terakhir (termasuk GPS hidden).
- * - Biller: melihat TO miliknya (atau yang petugas_assigned kosong / ALL),
- *   TANPA pernah menerima data gps_input_hidden.
+ * Mengambil daftar pelanggan (Master TO) beserta daftar unit dinamis dari database.
+ * - Admin: melihat semua unit & semua pelanggan + hidden GPS.
+ * - Biller: melihat TO sesuai unit miliknya (kecuali unit user = ALL/kosong)
+ *   dan sesuai petugas_assigned (jika diisi), TANPA pernah menerima gps_input_hidden.
  */
 function handleGetCustomers_(session) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -300,28 +305,28 @@ function handleGetCustomers_(session) {
 
   if (!shPel) return { ok: false, error: 'Sheet DATA_PELANGGAN tidak ditemukan.' };
 
-  // Peta laporan terakhir per IDPEL
   var reportMap = {};
   if (shLap && shLap.getLastRow() > 1) {
     var lapRows = shLap.getDataRange().getValues();
     for (var r = 1; r < lapRows.length; r++) {
-      var lIdpel = String(lapRows[r][2] || '').trim();
+      var lIdpel = String(lapRows[r][3] || '').trim();
       if (!lIdpel) continue;
       var entry = {
         id_laporan: String(lapRows[r][0] || ''),
         waktu_input: formatDateCell_(lapRows[r][1]),
-        petugas_username: String(lapRows[r][7] || ''),
-        petugas_nama: String(lapRows[r][8] || ''),
-        status_serah: String(lapRows[r][9] || ''),
-        keterangan: String(lapRows[r][10] || ''),
-        foto_eviden_url: String(lapRows[r][11] || ''),
-        foto_rumah_url: String(lapRows[r][12] || '')
+        unit: String(lapRows[r][2] || '').trim(),
+        petugas_username: String(lapRows[r][8] || ''),
+        petugas_nama: String(lapRows[r][9] || ''),
+        status_serah: String(lapRows[r][10] || ''),
+        keterangan: String(lapRows[r][11] || ''),
+        foto_eviden_url: String(lapRows[r][12] || ''),
+        foto_rumah_url: String(lapRows[r][13] || '')
       };
       // KEAMANAN: GPS input aktual HANYA dimasukkan jika role === 'admin'
       if (session.role === 'admin') {
-        entry.gps_input_hidden = String(lapRows[r][14] || '');
-        entry.akurasi_gps_m = Number(lapRows[r][15]) || null;
-        entry.jarak_dari_pelanggan_m = lapRows[r][16] !== '' ? Number(lapRows[r][16]) : null;
+        entry.gps_input_hidden = String(lapRows[r][15] || '');
+        entry.akurasi_gps_m = Number(lapRows[r][16]) || null;
+        entry.jarak_dari_pelanggan_m = lapRows[r][17] !== '' ? Number(lapRows[r][17]) : null;
       }
       reportMap[lIdpel] = entry;
     }
@@ -329,51 +334,59 @@ function handleGetCustomers_(session) {
 
   var rows = shPel.getDataRange().getValues();
   var list = [];
+  var unitSet = {};
+  var sessUnitUpper = String(session.unit || '').trim().toUpperCase();
 
   for (var i = 1; i < rows.length; i++) {
-    var idpel = String(rows[i][0] || '').trim();
+    var unit = String(rows[i][0] || '').trim();
+    var idpel = String(rows[i][1] || '').trim();
     if (!idpel) continue;
 
-    var assigned = String(rows[i][9] || '').trim().toLowerCase();
-    // Filter khusus biller: hanya tampilkan TO yang ditugaskan ke biller tsb atau umum (kosong/all)
+    var assigned = String(rows[i][10] || '').trim().toLowerCase();
+
     if (session.role !== 'admin') {
+      // Filter berdasarkan unit user jika unit user bukan kosong / ALL
+      if (sessUnitUpper && sessUnitUpper !== 'ALL' && unit && unit.toUpperCase() !== sessUnitUpper) {
+        continue;
+      }
+      // Filter berdasarkan petugas_assigned jika kolom diisi
       if (assigned && assigned !== 'all' && assigned !== session.username) {
         continue;
       }
     }
 
+    if (unit) unitSet[unit] = true;
+
     var latestRep = reportMap[idpel] || null;
-    var statusRaw = String(rows[i][10] || '').trim().toUpperCase();
+    var statusRaw = String(rows[i][11] || '').trim().toUpperCase();
     var isDone = (statusRaw === 'SUDAH') || (latestRep !== null);
 
     list.push({
+      unit: unit,
       idpel: idpel,
-      nama: String(rows[i][1] || ''),
-      tarif: String(rows[i][2] || ''),
-      daya: Number(rows[i][3]) || 0,
-      alamat: String(rows[i][4] || ''),
-      lat: parseCoord_(rows[i][5]),
-      lng: parseCoord_(rows[i][6]),
-      foto_kwh: String(rows[i][7] || ''),
-      foto_bangunan: String(rows[i][8] || ''),
+      nama: String(rows[i][2] || ''),
+      tarif: String(rows[i][3] || ''),
+      daya: Number(rows[i][4]) || 0,
+      alamat: String(rows[i][5] || ''),
+      lat: parseCoord_(rows[i][6]),
+      lng: parseCoord_(rows[i][7]),
+      foto_kwh: String(rows[i][8] || ''),
+      foto_bangunan: String(rows[i][9] || ''),
       petugas_assigned: assigned,
       status: isDone ? 'SUDAH' : 'BELUM',
-      updated_at: formatDateCell_(rows[i][11]),
+      updated_at: formatDateCell_(rows[i][12]),
       eviden: latestRep
     });
   }
 
   return {
     ok: true,
+    units: Object.keys(unitSet).sort(),
     customers: list,
     serverTime: new Date().toISOString()
   };
 }
 
-/**
- * Menyimpan hasil input eviden dari biller / admin.
- * Menggunakan LockService agar aman saat banyak biller submit bersamaan.
- */
 function handleSubmitEviden_(session, body) {
   var idpel = String(body.idpel || '').trim();
   var statusSerah = String(body.status_serah || '').trim();
@@ -381,7 +394,6 @@ function handleSubmitEviden_(session, body) {
   var fotoEvidenBase64 = body.foto_eviden_base64 || '';
   var fotoRumahBase64 = body.foto_rumah_base64 || '';
 
-  // Koordinat tersembunyi saat input (hanya disimpan ke server, tidak ditampilkan ke biller)
   var inputLat = parseCoord_(body.hidden_lat);
   var inputLng = parseCoord_(body.hidden_lng);
   var akurasiM = Number(body.hidden_accuracy) || '';
@@ -391,14 +403,13 @@ function handleSubmitEviden_(session, body) {
   if (!fotoEvidenBase64) return { ok: false, error: 'Foto eviden antar surat wajib diunggah.' };
   if (!fotoRumahBase64) return { ok: false, error: 'Foto rumah wajib diunggah.' };
 
-  // Upload foto ke Google Drive DI LUAR lock agar tidak menahan antrean biller lain!
+  // Upload foto di luar lock agar tidak menahan antrean biller lain
   var stamp = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMdd_HHmmss');
   var fotoEvidenUrl = saveBase64PhotoToDrive_(fotoEvidenBase64, idpel + '_EVIDEN_' + stamp + '.jpg');
   var fotoRumahUrl = saveBase64PhotoToDrive_(fotoRumahBase64, idpel + '_RUMAH_' + stamp + '.jpg');
 
   var lock = LockService.getScriptLock();
   try {
-    // Tunggu maksimal 25 detik jika sedang padat
     lock.waitLock(25000);
   } catch (e) {
     return {
@@ -418,15 +429,16 @@ function handleSubmitEviden_(session, body) {
     var cust = null;
 
     for (var i = 1; i < pelRows.length; i++) {
-      if (String(pelRows[i][0] || '').trim() === idpel) {
+      if (String(pelRows[i][1] || '').trim() === idpel) {
         foundRowIdx = i + 1;
         cust = {
-          nama: String(pelRows[i][1] || ''),
-          tarif: String(pelRows[i][2] || ''),
-          daya: Number(pelRows[i][3]) || 0,
-          alamat: String(pelRows[i][4] || ''),
-          lat: parseCoord_(pelRows[i][5]),
-          lng: parseCoord_(pelRows[i][6])
+          unit: String(pelRows[i][0] || '').trim(),
+          nama: String(pelRows[i][2] || ''),
+          tarif: String(pelRows[i][3] || ''),
+          daya: Number(pelRows[i][4]) || 0,
+          alamat: String(pelRows[i][5] || ''),
+          lat: parseCoord_(pelRows[i][6]),
+          lng: parseCoord_(pelRows[i][7])
         };
         break;
       }
@@ -450,6 +462,7 @@ function handleSubmitEviden_(session, body) {
     shLap.appendRow([
       idLaporan,
       waktuStr,
+      cust.unit,
       idpel,
       cust.nama,
       cust.tarif,
@@ -467,14 +480,14 @@ function handleSubmitEviden_(session, body) {
       jarakM
     ]);
 
-    // Update status di DATA_PELANGGAN menjadi SUDAH
-    shPel.getRange(foundRowIdx, 11).setValue('SUDAH');
-    shPel.getRange(foundRowIdx, 12).setValue(waktuStr);
+    // Update status (kolom 12) dan updated_at (kolom 13) di DATA_PELANGGAN
+    shPel.getRange(foundRowIdx, 12).setValue('SUDAH');
+    shPel.getRange(foundRowIdx, 13).setValue(waktuStr);
 
-    // Response untuk client: JANGAN kirim gps_input_hidden ke biller!
     var resultEviden = {
       id_laporan: idLaporan,
       waktu_input: waktuStr,
+      unit: cust.unit,
       petugas_username: session.username,
       petugas_nama: session.nama,
       status_serah: statusSerah,
@@ -500,10 +513,6 @@ function handleSubmitEviden_(session, body) {
   }
 }
 
-/**
- * Mengambil seluruh laporan eviden (KHUSUS ADMIN).
- * Menampilkan gps_input_hidden dan selisih jarak dari rumah pelanggan.
- */
 function handleGetReports_(session) {
   if (session.role !== 'admin') {
     return { ok: false, code: 'FORBIDDEN', error: 'Hanya Administrator yang dapat mengakses laporan lengkap.' };
@@ -521,30 +530,28 @@ function handleGetReports_(session) {
     reports.push({
       id_laporan: String(rows[i][0] || ''),
       waktu_input: formatDateCell_(rows[i][1]),
-      idpel: String(rows[i][2] || ''),
-      nama: String(rows[i][3] || ''),
-      tarif: String(rows[i][4] || ''),
-      daya: Number(rows[i][5]) || 0,
-      alamat: String(rows[i][6] || ''),
-      petugas_username: String(rows[i][7] || ''),
-      petugas_nama: String(rows[i][8] || ''),
-      status_serah: String(rows[i][9] || ''),
-      keterangan: String(rows[i][10] || ''),
-      foto_eviden_url: String(rows[i][11] || ''),
-      foto_rumah_url: String(rows[i][12] || ''),
-      gps_pelanggan: String(rows[i][13] || ''),
-      gps_input_hidden: String(rows[i][14] || ''),
-      akurasi_gps_m: rows[i][15] !== '' ? Number(rows[i][15]) : null,
-      jarak_dari_pelanggan_m: rows[i][16] !== '' ? Number(rows[i][16]) : null
+      unit: String(rows[i][2] || '').trim(),
+      idpel: String(rows[i][3] || ''),
+      nama: String(rows[i][4] || ''),
+      tarif: String(rows[i][5] || ''),
+      daya: Number(rows[i][6]) || 0,
+      alamat: String(rows[i][7] || ''),
+      petugas_username: String(rows[i][8] || ''),
+      petugas_nama: String(rows[i][9] || ''),
+      status_serah: String(rows[i][10] || ''),
+      keterangan: String(rows[i][11] || ''),
+      foto_eviden_url: String(rows[i][12] || ''),
+      foto_rumah_url: String(rows[i][13] || ''),
+      gps_pelanggan: String(rows[i][14] || ''),
+      gps_input_hidden: String(rows[i][15] || ''),
+      akurasi_gps_m: rows[i][16] !== '' ? Number(rows[i][16]) : null,
+      jarak_dari_pelanggan_m: rows[i][17] !== '' ? Number(rows[i][17]) : null
     });
   }
 
   return { ok: true, reports: reports };
 }
 
-/**
- * Import data TO pelanggan (KHUSUS ADMIN).
- */
 function handleImportCustomers_(session, body) {
   if (session.role !== 'admin') {
     return { ok: false, code: 'FORBIDDEN', error: 'Hanya Administrator yang dapat menambah data TO.' };
@@ -561,7 +568,7 @@ function handleImportCustomers_(session, body) {
     var existing = shPel.getDataRange().getValues();
     var existingIds = {};
     for (var i = 1; i < existing.length; i++) {
-      existingIds[String(existing[i][0] || '').trim()] = true;
+      existingIds[String(existing[i][1] || '').trim()] = true;
     }
 
     var toAppend = [];
@@ -575,6 +582,7 @@ function handleImportCustomers_(session, body) {
       }
       existingIds[idpel] = true;
       toAppend.push([
+        String(c.unit || '').trim(),
         idpel,
         String(c.nama || '').trim(),
         String(c.tarif || '').trim(),
@@ -591,14 +599,10 @@ function handleImportCustomers_(session, body) {
     }
 
     if (toAppend.length > 0) {
-      shPel.getRange(shPel.getLastRow() + 1, 1, toAppend.length, 12).setValues(toAppend);
+      shPel.getRange(shPel.getLastRow() + 1, 1, toAppend.length, 13).setValues(toAppend);
     }
 
-    return {
-      ok: true,
-      added: toAppend.length,
-      skipped: skipped
-    };
+    return { ok: true, added: toAppend.length, skipped: skipped };
   } finally {
     lock.releaseLock();
   }
@@ -617,7 +621,7 @@ function handleGetUsers_(session) {
       username: String(rows[i][0] || '').trim(),
       nama: String(rows[i][2] || '').trim(),
       role: String(rows[i][3] || 'biller').trim().toLowerCase(),
-      rayon: String(rows[i][4] || '').trim(),
+      unit: String(rows[i][4] || 'ALL').trim(),
       aktif: String(rows[i][5] || 'YA').trim().toUpperCase()
     });
   }
@@ -632,7 +636,7 @@ function handleCreateUser_(session, body) {
   var password = String(body.password || '').trim();
   var nama = String(body.nama || '').trim();
   var role = String(body.role || 'biller').trim().toLowerCase();
-  var rayon = String(body.rayon || '').trim();
+  var unit = String(body.unit || 'ALL').trim();
 
   if (!username || !password || !nama) {
     return { ok: false, error: 'Username, password, dan nama petugas wajib diisi.' };
@@ -649,7 +653,7 @@ function handleCreateUser_(session, body) {
         return { ok: false, error: 'Username sudah terdaftar.' };
       }
     }
-    shUsers.appendRow([username, hashPassword_(password), nama, role, rayon, 'YA']);
+    shUsers.appendRow([username, hashPassword_(password), nama, role, unit, 'YA']);
     return { ok: true, message: 'User berhasil ditambahkan.' };
   } finally {
     lock.releaseLock();
@@ -671,15 +675,13 @@ function verifySession_(token) {
   for (var i = rows.length - 1; i >= 1; i--) {
     if (String(rows[i][0]) === String(token)) {
       var exp = new Date(rows[i][5]).getTime();
-      if (isNaN(exp) || exp < now) {
-        return null;
-      }
+      if (isNaN(exp) || exp < now) return null;
       return {
         token: String(rows[i][0]),
         username: String(rows[i][1]),
         nama: String(rows[i][2]),
         role: String(rows[i][3]),
-        rayon: String(rows[i][4])
+        unit: String(rows[i][4])
       };
     }
   }
@@ -718,7 +720,6 @@ function saveBase64PhotoToDrive_(dataUrl, fileName) {
   var file = monthFolder.createFile(blob);
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
 
-  // Gunakan link thumbnail/uc agar bisa tampil di tag <img> laporan Admin
   return 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w1000';
 }
 

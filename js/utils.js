@@ -118,7 +118,7 @@ window.AppUtils = (function () {
             const fontSize = Math.max(12, Math.round(barH * 0.32));
             ctx.fillStyle = '#ffffff';
             ctx.font = `bold ${fontSize}px sans-serif`;
-            const line1 = `${meta.label || 'EVIDEN'} • IDPEL: ${meta.idpel || '-'}`;
+            const line1 = `${meta.label || 'EVIDEN'} • ${meta.unit ? meta.unit + ' • ' : ''}IDPEL: ${meta.idpel || '-'}`;
             const line2 = `${meta.waktu || formatNowIndo()} • Petugas: ${meta.petugas || '-'}`;
             ctx.fillText(line1, 12, h - barH + fontSize + 5);
             ctx.fillStyle = '#cbd5e1';
@@ -340,19 +340,24 @@ window.AppUtils = (function () {
     const out = [];
     for (let i = 1; i < lines.length; i++) {
       const cols = parseCsvLine(lines[i]);
-      const idpel = cols[idx('idpel')] || cols[0] || '';
+      const getCol = (name, fallbackIdx) => {
+        const pos = idx(name);
+        return pos >= 0 ? (cols[pos] || '') : (cols[fallbackIdx] || '');
+      };
+      const idpel = getCol('idpel', 1);
       if (!idpel) continue;
       out.push({
+        unit: getCol('unit', 0),
         idpel,
-        nama: cols[idx('nama')] || cols[1] || '',
-        tarif: cols[idx('tarif')] || cols[2] || '',
-        daya: Number(cols[idx('daya')] || cols[3] || 0),
-        alamat: cols[idx('alamat')] || cols[4] || '',
-        lat: Number(String(cols[idx('lat')] || cols[5] || '').replace(',', '.')),
-        lng: Number(String(cols[idx('lng')] || cols[6] || '').replace(',', '.')),
-        foto_kwh: cols[idx('foto_kwh')] || cols[7] || '',
-        foto_bangunan: cols[idx('foto_bangunan')] || cols[8] || '',
-        petugas_assigned: (cols[idx('petugas_assigned')] || cols[9] || '').toLowerCase()
+        nama: getCol('nama', 2),
+        tarif: getCol('tarif', 3),
+        daya: Number(getCol('daya', 4) || 0),
+        alamat: getCol('alamat', 5),
+        lat: Number(String(getCol('lat', 6)).replace(',', '.')),
+        lng: Number(String(getCol('lng', 7)).replace(',', '.')),
+        foto_kwh: getCol('foto_kwh', 8),
+        foto_bangunan: getCol('foto_bangunan', 9),
+        petugas_assigned: getCol('petugas_assigned', 10).toLowerCase()
       });
     }
     return out;
@@ -362,6 +367,7 @@ window.AppUtils = (function () {
     const headers = [
       'ID Laporan',
       'Waktu Input',
+      'Unit',
       'IDPEL',
       'Nama Pelanggan',
       'Tarif',
@@ -382,6 +388,7 @@ window.AppUtils = (function () {
     const rows = reports.map((r) => [
       r.id_laporan,
       r.waktu_input,
+      r.unit || '',
       r.idpel,
       r.nama,
       r.tarif,
