@@ -365,6 +365,18 @@ window.AppUtils = (function () {
     return out;
   }
 
+  function normalizeImageUrl(url) {
+    if (!url) return '';
+    const s = String(url).trim();
+    if (!s || s.startsWith('data:')) return s;
+    // Otomatis ubah semua format link share Google Drive (/file/d/ID/view, open?id=ID, uc?id=ID) agar langsung tampil di <img>
+    const mFile = s.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+    if (mFile) return `https://drive.google.com/thumbnail?id=${mFile[1]}&sz=w1000`;
+    const mId = s.match(/drive\.google\.com\/(?:open|uc|thumbnail)\?[^#]*[?&]?id=([a-zA-Z0-9_-]+)/);
+    if (mId) return `https://drive.google.com/thumbnail?id=${mId[1]}&sz=w1000`;
+    return s;
+  }
+
   function toClickableDriveUrl(url) {
     if (!url) return '';
     const m = String(url).match(/[?&]id=([a-zA-Z0-9_-]+)/);
@@ -455,6 +467,7 @@ window.AppUtils = (function () {
     enqueueEviden,
     removeQueuedByIdpel,
     parseCsvCustomers,
+    normalizeImageUrl,
     exportReportsToCsv
   };
 })();

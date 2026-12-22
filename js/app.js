@@ -853,8 +853,8 @@
       $('rec-status').textContent = cust.eviden.status_serah || '-';
       $('rec-petugas').textContent = `${cust.eviden.petugas_nama || cust.eviden.petugas_username || '-'}`;
       $('rec-ket').textContent = cust.eviden.keterangan || '-';
-      $('rec-foto-eviden').src = cust.eviden.foto_eviden_url || '';
-      $('rec-foto-rumah').src = cust.eviden.foto_rumah_url || '';
+      $('rec-foto-eviden').src = AppUtils.normalizeImageUrl(cust.eviden.foto_eviden_url);
+      $('rec-foto-rumah').src = AppUtils.normalizeImageUrl(cust.eviden.foto_rumah_url);
 
       // Blok GPS Hidden HANYA tampil untuk Administrator!
       if (isAdmin && cust.eviden.gps_input_hidden) {
@@ -897,8 +897,9 @@
   }
 
   function setOptionalImage(imgEl, emptyEl, src, altText) {
-    if (src) {
-      imgEl.src = src;
+    const cleanSrc = AppUtils.normalizeImageUrl(src);
+    if (cleanSrc) {
+      imgEl.src = cleanSrc;
       imgEl.alt = altText;
       imgEl.classList.remove('hidden');
       emptyEl.classList.add('hidden');
@@ -1275,11 +1276,11 @@
             <div class="ref-photos">
               <div class="ref-photo-box">
                 <div class="ref-photo-lbl">Foto Eviden Antar Surat</div>
-                <img src="${AppUtils.escapeHtml(r.foto_eviden_url)}" class="zoomable-img" loading="lazy" alt="Eviden ${AppUtils.escapeHtml(r.idpel)}" />
+                <img src="${AppUtils.escapeHtml(AppUtils.normalizeImageUrl(r.foto_eviden_url))}" class="zoomable-img" loading="lazy" alt="Eviden ${AppUtils.escapeHtml(r.idpel)}" />
               </div>
               <div class="ref-photo-box">
                 <div class="ref-photo-lbl">Foto Rumah</div>
-                <img src="${AppUtils.escapeHtml(r.foto_rumah_url)}" class="zoomable-img" loading="lazy" alt="Rumah ${AppUtils.escapeHtml(r.idpel)}" />
+                <img src="${AppUtils.escapeHtml(AppUtils.normalizeImageUrl(r.foto_rumah_url))}" class="zoomable-img" loading="lazy" alt="Rumah ${AppUtils.escapeHtml(r.idpel)}" />
               </div>
             </div>
 
