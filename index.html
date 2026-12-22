@@ -7,6 +7,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>BUAS — Bukti Antar Surat</title>
+  <link rel="icon" type="image/svg+xml" href="assets/app-icon.svg" />
+  <link rel="apple-touch-icon" href="assets/app-icon.svg" />
   <link rel="manifest" href="manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -20,46 +22,50 @@
   <!-- =================================================================== -->
   <section id="login-screen" class="login-screen">
     <div class="login-wrap">
-      <div class="login-card">
-        <div class="login-brand">
-          <div class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 22s7-5.6 7-12a7 7 0 1 0-14 0c0 6.4 7 12 7 12z"></path>
-              <circle cx="12" cy="10" r="2.6"></circle>
-            </svg>
-          </div>
-          <div>
-            <h1>BUAS</h1>
-            <p>Bukti Antar Surat &amp; Monitoring TO</p>
-          </div>
+      <div class="login-card login-card-hero">
+        <div class="login-hero-banner">
+          <img src="assets/login-hero.svg" alt="Ilustrasi Peta Pengantaran Surat BUAS" class="login-hero-img" />
+          <div class="login-hero-badge">BUAS • Monitoring TO</div>
         </div>
 
-        <div id="demo-banner" class="demo-banner hidden">
-          <strong>Mode Demo Lokal</strong> — Hubungkan ke Google Spreadsheet lewat <code>js/config.js</code>.
-        </div>
-
-        <form id="login-form" class="form-stack">
-          <div class="field">
-            <label for="login-username">Username Petugas</label>
-            <input id="login-username" type="text" autocomplete="username" placeholder="Masukkan username" required />
+        <div class="login-card-inner">
+          <div class="login-brand">
+            <img src="assets/app-icon.svg" alt="Ikon Aplikasi BUAS" class="brand-icon-img" />
+            <div>
+              <h1>BUAS</h1>
+              <p>Bukti Antar Surat &amp; Eviden Lapangan</p>
+            </div>
           </div>
-          <div class="field">
-            <label for="login-password">Password</label>
-            <input id="login-password" type="password" autocomplete="current-password" placeholder="Masukkan password" required />
-          </div>
-          <div id="login-error" class="alert-error hidden"></div>
-          <button type="submit" id="btn-login" class="btn btn-primary btn-lg">Masuk</button>
-        </form>
 
-        <div id="demo-quick-login" class="demo-quick hidden">
-          <p class="muted-label">Akses Cepat Mode Demo</p>
-          <div class="quick-btns">
-            <button type="button" class="btn btn-outline btn-sm" data-demo-user="biller1" data-demo-pass="123">Akun Biller</button>
-            <button type="button" class="btn btn-outline btn-sm" data-demo-user="admin" data-demo-pass="123">Akun Admin</button>
+          <div id="demo-banner" class="demo-banner hidden">
+            <strong>Mode Demo Lokal</strong> — Hubungkan ke Google Spreadsheet lewat <code>js/config.js</code>.
+          </div>
+
+          <form id="login-form" class="form-stack">
+            <div class="field">
+              <label for="login-username">Username Petugas</label>
+              <input id="login-username" type="text" autocomplete="username" placeholder="Masukkan username" required />
+            </div>
+            <div class="field">
+              <label for="login-password">Password</label>
+              <input id="login-password" type="password" autocomplete="current-password" placeholder="Masukkan password" required />
+            </div>
+            <div id="login-error" class="alert-error hidden"></div>
+            <button type="submit" id="btn-login" class="btn btn-primary btn-lg">Masuk</button>
+          </form>
+
+          <div id="demo-quick-login" class="demo-quick hidden">
+            <p class="muted-label">Akses Cepat Mode Demo</p>
+            <div class="quick-btns">
+              <button type="button" class="btn btn-outline btn-sm" data-demo-user="biller1" data-demo-pass="123">Akun Biller</button>
+              <button type="button" class="btn btn-outline btn-sm" data-demo-user="admin" data-demo-pass="123">Akun Admin</button>
+            </div>
           </div>
         </div>
       </div>
-      <div class="login-foot">Sistem Operasional Lapangan • Versi 2.0</div>
+      <div class="login-foot">
+        <span id="login-clock-line">Sistem Operasional Lapangan</span> • Versi 2.1
+      </div>
     </div>
   </section>
 
@@ -70,12 +76,7 @@
     <!-- Top Header -->
     <header class="topbar">
       <div class="topbar-left">
-        <div class="topbar-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 22s7-5.6 7-12a7 7 0 1 0-14 0c0 6.4 7 12 7 12z"></path>
-            <circle cx="12" cy="10" r="2.5"></circle>
-          </svg>
-        </div>
+        <img src="assets/app-icon.svg" alt="BUAS" class="topbar-icon-img" />
         <div class="topbar-title-wrap">
           <div class="topbar-title">BUAS</div>
           <div class="topbar-sub">
@@ -184,31 +185,63 @@
       <!-- ==================== TAB 2: DASHBOARD & DAFTAR TO ==================== -->
       <section id="view-list" class="view">
         <div class="page-pad">
-          <!-- Ringkasan Progress TO -->
-          <div class="dashboard-card">
-            <div class="dash-top">
-              <div>
-                <h2>Progress Target Operasi</h2>
-                <p id="dash-subtitle" class="muted-text">Pantau status antar surat lapangan</p>
+          <!-- Dashboard Jam, Tanggal & Ringkasan Progress TO -->
+          <div class="dashboard-hero">
+            <div class="dash-clock-bar">
+              <div class="dash-greet-wrap">
+                <div id="dash-greeting" class="dash-greeting">Selamat Bekerja</div>
+                <div id="dash-date-full" class="dash-date-text">-</div>
               </div>
-              <div class="dash-percent-badge" id="dash-percent">0%</div>
+              <div class="dash-live-clock">
+                <span class="live-dot" aria-hidden="true"></span>
+                <span id="dash-clock-time" class="mono">00:00:00</span>
+                <span id="dash-clock-tz" class="clock-tz">WIB</span>
+              </div>
             </div>
-            <div class="progress-track">
-              <div id="dash-progress-bar" class="progress-fill" style="width: 0%"></div>
+
+            <div class="dash-body-grid">
+              <div class="ring-wrap">
+                <svg class="progress-ring" viewBox="0 0 100 100">
+                  <circle class="ring-track" cx="50" cy="50" r="40" />
+                  <circle id="dash-ring-fill" class="ring-fill" cx="50" cy="50" r="40" stroke-dasharray="251.33" stroke-dashoffset="251.33" />
+                </svg>
+                <div class="ring-center">
+                  <span id="dash-percent" class="ring-pct">0%</span>
+                  <span class="ring-sub">Selesai</span>
+                </div>
+              </div>
+
+              <div class="dash-kpi-col">
+                <div class="dash-title-row">
+                  <h2>Progress Target Operasi</h2>
+                  <p id="dash-subtitle" class="muted-text">Pantau status antar surat lapangan</p>
+                </div>
+                <div class="dash-grid">
+                  <div class="stat-box">
+                    <div class="stat-val" id="stat-total">0</div>
+                    <div class="stat-name">Total TO</div>
+                  </div>
+                  <div class="stat-box is-done">
+                    <div class="stat-val" id="stat-done">0</div>
+                    <div class="stat-name">Sudah</div>
+                  </div>
+                  <div class="stat-box is-pending">
+                    <div class="stat-val" id="stat-pending">0</div>
+                    <div class="stat-name">Belum</div>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div class="dash-grid">
-              <div class="stat-box">
-                <div class="stat-val" id="stat-total">0</div>
-                <div class="stat-name">Total TO</div>
-              </div>
-              <div class="stat-box is-done">
-                <div class="stat-val" id="stat-done">0</div>
-                <div class="stat-name">Sudah Diisi</div>
-              </div>
-              <div class="stat-box is-pending">
-                <div class="stat-val" id="stat-pending">0</div>
-                <div class="stat-name">Belum Diisi</div>
-              </div>
+
+            <div class="dash-quick-bar">
+              <button id="btn-dash-open-route" type="button" class="btn btn-primary btn-sm flex-1">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+                Buka Peta &amp; Jalur Terdekat
+              </button>
+              <button id="btn-dash-refresh" type="button" class="btn btn-outline btn-sm">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                Sync
+              </button>
             </div>
           </div>
 
@@ -295,7 +328,7 @@
       </button>
       <button class="nav-item" data-tab="list">
         <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
-        <span class="nav-label">Daftar TO</span>
+        <span class="nav-label">Dashboard</span>
       </button>
       <button class="nav-item hidden" id="nav-admin-tab" data-tab="admin">
         <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>

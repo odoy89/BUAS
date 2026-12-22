@@ -9,9 +9,10 @@
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='44' fill='%23005b7f'/%3E%3Cpath d='M96 38c-24.3 0-44 19.7-44 44 0 33 44 72 44 72s44-39 44-72c0-24.3-19.7-44-44-44zm0 60a16 16 0 1 1 0-32 16 16 0 0 1 0 32z' fill='%23ffffff'/%3E%3C/svg%3E",
-      "sizes": "192x192",
-      "type": "image/svg+xml"
+      "src": "assets/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
     }
   ]
 }

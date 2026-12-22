@@ -1,8 +1,10 @@
-const CACHE_NAME = 'buas-v2';
+const CACHE_NAME = 'buas-v3';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './assets/app-icon.svg',
+  './assets/login-hero.svg',
   './css/style.css',
   './js/config.js',
   './js/demo-data.js',
@@ -31,7 +33,6 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  // Jangan cache request API atau tile peta agar selalu terbaru
   if (url.origin !== location.origin) return;
 
   event.respondWith(

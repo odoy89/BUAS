@@ -29,6 +29,7 @@
   // ==================== INISIALISASI ====================
   document.addEventListener('DOMContentLoaded', () => {
     registerServiceWorker();
+    startLiveClock();
     initLoginUI();
     bindGlobalEvents();
 
@@ -37,6 +38,52 @@
       enterApp(existing);
     }
   });
+
+  function startLiveClock() {
+    const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    const BULAN = [
+      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+    ];
+    const pad = (n) => String(n).padStart(2, '0');
+
+    const getTzLabel = (d) => {
+      const offsetH = -d.getTimezoneOffset() / 60;
+      if (offsetH === 7) return 'WIB';
+      if (offsetH === 8) return 'WITA';
+      if (offsetH === 9) return 'WIT';
+      return 'LOCAL';
+    };
+
+    const tick = () => {
+      const now = new Date();
+      const dateStr = `${HARI[now.getDay()]}, ${now.getDate()} ${BULAN[now.getMonth()]} ${now.getFullYear()}`;
+      const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+      const tz = getTzLabel(now);
+
+      const h = now.getHours();
+      const salam = h < 11 ? 'Selamat Pagi' : h < 15 ? 'Selamat Siang' : h < 18 ? 'Selamat Sore' : 'Selamat Malam';
+      const nama = state.session && state.session.user ? (state.session.user.nama || state.session.user.username) : '';
+
+      const greetEl = $('dash-greeting');
+      if (greetEl) greetEl.textContent = nama ? `${salam}, ${nama}` : salam;
+
+      const dateEl = $('dash-date-full');
+      if (dateEl) dateEl.textContent = dateStr;
+
+      const timeEl = $('dash-clock-time');
+      if (timeEl) timeEl.textContent = timeStr;
+
+      const tzEl = $('dash-clock-tz');
+      if (tzEl) tzEl.textContent = tz;
+
+      const loginClockEl = $('login-clock-line');
+      if (loginClockEl) loginClockEl.textContent = `${dateStr} • ${timeStr} ${tz}`;
+    };
+
+    tick();
+    setInterval(tick, 1000);
+  }
 
   function registerServiceWorker() {
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
@@ -198,6 +245,22 @@
         syncOfflineQueue();
       }
     });
+
+    // Dashboard quick actions
+    const btnDashRoute = $('btn-dash-open-route');
+    if (btnDashRoute) {
+      btnDashRoute.addEventListener('click', () => {
+        switchTab('map');
+        buildNearestRoute();
+      });
+    }
+    const btnDashRefresh = $('btn-dash-refresh');
+    if (btnDashRefresh) {
+      btnDashRefresh.addEventListener('click', async () => {
+        AppUtils.showToast('Memuat ulang data...', 'info', 1400);
+        await loadAllData(false);
+      });
+    }
 
     // Map FAB controls
     $('btn-build-route').addEventListener('click', buildNearestRoute);
@@ -414,7 +477,14 @@
     $('stat-done').textContent = done;
     $('stat-pending').textContent = pending;
     $('dash-percent').textContent = pct + '%';
-    $('dash-progress-bar').style.width = pct + '%';
+
+    // Update SVG circular progress ring (circumference = 2 * PI * 40 = 251.33)
+    const ringEl = $('dash-ring-fill');
+    if (ringEl) {
+      const circumference = 251.33;
+      ringEl.style.strokeDashoffset = String(circumference - (circumference * pct) / 100);
+    }
+
     const unitLabel = state.filterUnit !== 'ALL' ? ` • Unit: ${state.filterUnit}` : '';
     $('dash-subtitle').textContent =
       state.session && state.session.user.role === 'admin'

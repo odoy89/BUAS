@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#004a68"/>
+      <stop offset="55%" stop-color="#00668c"/>
+      <stop offset="100%" stop-color="#0083a8"/>
+    </linearGradient>
+    <linearGradient id="goldAccent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <filter id="softShadow" x="-15%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#002536" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <!-- Base rounded square -->
+  <rect width="512" height="512" rx="116" fill="url(#bgGrad)"/>
+
+  <!-- Subtle architectural grid lines -->
+  <g stroke="#ffffff" stroke-opacity="0.06" stroke-width="2" fill="none">
+    <path d="M0 160 H512 M0 352 H512 M160 0 V512 M352 0 V512"/>
+    <circle cx="256" cy="256" r="196"/>
+  </g>
+
+  <!-- Main location pin silhouette -->
+  <g filter="url(#softShadow)">
+    <path d="M256 84c-77.3 0-140 62.7-140 140 0 96.5 118.4 189.6 132.4 200.2a12.6 12.6 0 0 0 15.2 0C277.6 413.6 396 320.5 396 224c0-77.3-62.7-140-140-140z" fill="#ffffff"/>
+  </g>
+
+  <!-- Inner envelope / letter delivery emblem inside pin -->
+  <g transform="translate(174, 158)">
+    <rect x="0" y="14" width="164" height="114" rx="18" fill="#005b7f"/>
+    <!-- Envelope flap -->
+    <path d="M12 28 L82 78 L152 28" fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Envelope bottom subtle folds -->
+    <path d="M18 112 L62 76 M146 112 L102 76" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="8" stroke-linecap="round"/>
+  </g>
+
+  <!-- Golden-amber lightning / verified delivery badge at top-right of pin -->
+  <g transform="translate(314, 96)">
+    <circle cx="38" cy="38" r="38" fill="#004a68"/>
+    <circle cx="38" cy="38" r="31" fill="url(#goldAccent)"/>
+    <path d="M41 18 L24 41 H37 L34 58 L52 35 H39 Z" fill="#00354b"/>
+  </g>
+</svg>
