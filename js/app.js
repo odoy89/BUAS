@@ -84,7 +84,7 @@
         errEl.classList.remove('hidden');
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Masuk Aplikasi';
+        btn.textContent = 'Masuk';
       }
     });
   }
@@ -210,7 +210,8 @@
     $('btn-toggle-route-list').addEventListener('click', () => {
       const panel = $('route-panel');
       panel.classList.toggle('collapsed');
-      $('btn-toggle-route-list').textContent = panel.classList.contains('collapsed') ? '▼' : '▲';
+      const svg = $('btn-toggle-route-list').querySelector('svg');
+      if (svg) svg.style.transform = panel.classList.contains('collapsed') ? 'rotate(180deg)' : '';
     });
     $('btn-open-gmaps-multi').addEventListener('click', () => {
       if (!state.activeRoute.length) return;
@@ -271,6 +272,13 @@
     $('btn-show-reinput').addEventListener('click', () => {
       $('eviden-form').classList.remove('hidden');
       $('btn-show-reinput').classList.add('hidden');
+    });
+
+    // Sinkronkan radio 1-tap status penyerahan dengan select form
+    document.querySelectorAll('input[name="status_serah_radio"]').forEach((radio) => {
+      radio.addEventListener('change', () => {
+        $('input-status-serah').value = radio.value;
+      });
     });
 
     // Photo capture handlers (kompres otomatis + watermark)
@@ -450,9 +458,15 @@
     container.innerHTML = enriched
       .map((c) => {
         const isDone = c.status === 'SUDAH';
-        const distBadge = c._dist != null ? `<span class="meta-tag dist">📍 ${AppUtils.formatDistance(c._dist)}</span>` : '';
+        const distBadge = c._dist != null ? `<span class="meta-tag dist">${AppUtils.formatDistance(c._dist)}</span>` : '';
         const orderBadge = state.routeIndexMap[c.idpel]
-          ? `<span class="meta-tag" style="background:#fee2e2;color:#b91c1c;">Urutan #${state.routeIndexMap[c.idpel]}</span>`
+          ? `<span class="meta-tag order-tag">Urutan #${state.routeIndexMap[c.idpel]}</span>`
+          : '';
+        const jamTag = c.jam_nyala !== '' && c.jam_nyala != null
+          ? `<span class="meta-tag">JN ${AppUtils.escapeHtml(c.jam_nyala)} jam</span>`
+          : '';
+        const kwhTag = c.pemakaian_kwh !== '' && c.pemakaian_kwh != null
+          ? `<span class="meta-tag">${AppUtils.escapeHtml(c.pemakaian_kwh)} kWh</span>`
           : '';
         return `
           <div class="cust-card ${isDone ? 'is-done' : ''}" data-open-idpel="${AppUtils.escapeHtml(c.idpel)}">
@@ -465,11 +479,13 @@
             </div>
             <div class="cust-addr">${AppUtils.escapeHtml(c.alamat)}</div>
             <div class="cust-meta-row">
-              ${c.unit ? `<span class="meta-tag unit-tag">🏢 ${AppUtils.escapeHtml(c.unit)}</span>` : ''}
+              ${c.unit ? `<span class="meta-tag unit-tag">${AppUtils.escapeHtml(c.unit)}</span>` : ''}
               <span class="meta-tag">${AppUtils.escapeHtml(c.tarif)} / ${AppUtils.escapeHtml(c.daya)} VA</span>
+              ${jamTag}
+              ${kwhTag}
               ${orderBadge}
               ${distBadge}
-              ${c.eviden ? `<span class="meta-tag">✅ ${AppUtils.escapeHtml(c.eviden.status_serah)}</span>` : ''}
+              ${c.eviden ? `<span class="meta-tag">${AppUtils.escapeHtml(c.eviden.status_serah)}</span>` : ''}
             </div>
           </div>
         `;
@@ -497,8 +513,9 @@
     }
 
     const btn = $('btn-build-route');
+    const btnLbl = btn.querySelector('span');
     btn.disabled = true;
-    btn.textContent = '⏳ Menyusun jalur...';
+    if (btnLbl) btnLbl.textContent = 'Menyusun jalur...';
 
     try {
       // Coba ambil posisi GPS biller terbaru sebagai titik awal
@@ -539,7 +556,7 @@
       AppUtils.showToast(`Jalur ${ordered.length} TO terdekat siap digunakan!`, 'success');
     } finally {
       btn.disabled = false;
-      btn.textContent = '🧭 Jalur TO Terdekat';
+      if (btnLbl) btnLbl.textContent = 'Jalur Terdekat';
     }
   }
 
@@ -635,8 +652,14 @@
 
     $('modal-cust-name').textContent = cust.nama || '-';
     $('modal-cust-idpel').textContent = 'IDPEL: ' + cust.idpel;
-    $('modal-cust-unit').textContent = cust.unit || '-';
+    const unitPill = $('modal-cust-unit-pill');
+    unitPill.textContent = cust.unit || 'Tanpa Unit';
+    unitPill.classList.toggle('hidden', !cust.unit);
     $('modal-cust-tarif').textContent = `${cust.tarif || '-'} / ${cust.daya || 0} VA`;
+    $('modal-cust-jamnyala').textContent =
+      cust.jam_nyala !== '' && cust.jam_nyala != null ? `${cust.jam_nyala} jam` : '-';
+    $('modal-cust-kwh').textContent =
+      cust.pemakaian_kwh !== '' && cust.pemakaian_kwh != null ? `${cust.pemakaian_kwh} kWh` : '-';
     $('modal-cust-assigned').textContent = cust.petugas_assigned || 'Semua Biller';
     $('modal-cust-alamat').textContent = cust.alamat || '-';
     $('modal-gmaps-link').href = AppUtils.buildSingleGmapsUrl(cust.lat, cust.lng);
@@ -647,7 +670,9 @@
 
     // Reset form input eviden
     $('eviden-form').reset();
-    $('input-petugas-readonly').value = `${state.session.user.nama} (${state.session.user.username})`;
+    $('input-status-serah').value = '';
+    document.querySelectorAll('input[name="status_serah_radio"]').forEach((r) => (r.checked = false));
+    $('input-petugas-label').textContent = `${state.session.user.nama} (${state.session.user.username})`;
     $('eviden-error').classList.add('hidden');
     resetPhotoPreview('eviden');
     resetPhotoPreview('rumah');
@@ -764,7 +789,7 @@
 
     const btn = $('btn-submit-eviden');
     btn.disabled = true;
-    btn.textContent = '⏳ Menyimpan eviden...';
+    btn.textContent = 'Menyimpan eviden...';
 
     try {
       // Ambil GPS diam-diam paling baru saat tombol simpan ditekan
@@ -799,7 +824,7 @@
       // Berhasil tersimpan -> perbarui state lokal & tampilan peta langsung!
       AppUtils.removeQueuedByIdpel(cust.idpel);
       updateQueueBadge();
-      AppUtils.showToast(`✅ Eviden ${cust.nama} berhasil tersimpan!`, 'success');
+      AppUtils.showToast(`Eviden ${cust.nama} berhasil tersimpan.`, 'success');
       closeCustomerModal();
       await loadAllData(false);
     } catch (err) {
@@ -816,11 +841,11 @@
         hidden_accuracy: fallbackGps ? fallbackGps.accuracy : null
       });
       updateQueueBadge();
-      AppUtils.showToast('Sinyal terputus! Eviden tersimpan aman di antrean HP (klik 📤 saat sinyal ada).', 'warn', 5000);
+      AppUtils.showToast('Sinyal terputus. Eviden tersimpan di antrean HP dan siap dikirim ulang.', 'warn', 5000);
       closeCustomerModal();
     } finally {
       btn.disabled = false;
-      btn.textContent = '✅ Simpan Eviden';
+      btn.textContent = 'Simpan Eviden';
     }
   }
 
@@ -849,7 +874,7 @@
     }
     updateQueueBadge();
     if (sent > 0) {
-      AppUtils.showToast(`✅ ${sent} antrean eviden berhasil terkirim!`, 'success');
+      AppUtils.showToast(`${sent} antrean eviden berhasil terkirim.`, 'success');
       await loadAllData(false);
     } else {
       AppUtils.showToast('Masih gagal mengirim antrean. Cek koneksi internet.', 'warn');
@@ -876,7 +901,7 @@
         const pct = o.total ? Math.round((o.done / o.total) * 100) : 0;
         return `
           <div class="officer-card">
-            <strong>🏢 ${AppUtils.escapeHtml(u)}</strong>
+            <strong>${AppUtils.escapeHtml(u)}</strong>
             <div class="officer-nums">Sudah: <b>${o.done}</b> • Belum: <b>${o.total - o.done}</b> • Total: <b>${o.total}</b> (${pct}%)</div>
             <div class="progress-track" style="margin:0;background:#e2e8f0;height:6px;">
               <div class="progress-fill" style="width:${pct}%"></div>
@@ -903,7 +928,7 @@
         const pct = o.total ? Math.round((o.done / o.total) * 100) : 0;
         return `
           <div class="officer-card">
-            <strong>👷 ${AppUtils.escapeHtml(u)}</strong>
+            <strong>${AppUtils.escapeHtml(u)}</strong>
             <div class="officer-nums">Sudah: <b>${o.done}</b> • Belum: <b>${o.total - o.done}</b> • Total: <b>${o.total}</b> (${pct}%)</div>
             <div class="progress-track" style="margin:0;background:#e2e8f0;height:6px;">
               <div class="progress-fill" style="width:${pct}%"></div>
@@ -956,40 +981,45 @@
         const isWarn = r.jarak_dari_pelanggan_m != null && r.jarak_dari_pelanggan_m > warnLimit;
         const distBadge =
           r.jarak_dari_pelanggan_m != null
-            ? `<span class="status-pill ${isWarn ? 'warn' : 'done'}">${isWarn ? '⚠️ ' : '✅ '}${AppUtils.formatDistance(r.jarak_dari_pelanggan_m)}</span>`
+            ? `<span class="status-pill ${isWarn ? 'warn' : 'done'}">${AppUtils.formatDistance(r.jarak_dari_pelanggan_m)} ${isWarn ? '(Jauh)' : '(Sesuai)'}</span>`
             : `<span class="status-pill">GPS N/A</span>`;
 
         const hiddenCoords = (r.gps_input_hidden || '').split(',').map(Number);
         const hiddenLink =
           hiddenCoords.length === 2 && !isNaN(hiddenCoords[0])
-            ? `<a href="${AppUtils.buildSingleGmapsUrl(hiddenCoords[0], hiddenCoords[1])}" target="_blank" rel="noopener" class="link-inline">Buka Maps ↗</a>`
+            ? `<a href="${AppUtils.buildSingleGmapsUrl(hiddenCoords[0], hiddenCoords[1])}" target="_blank" rel="noopener" class="link-inline">Buka Maps</a>`
             : '';
+
+        const extraEnergy = [
+          r.jam_nyala !== '' && r.jam_nyala != null ? `JN ${AppUtils.escapeHtml(r.jam_nyala)} jam` : '',
+          r.pemakaian_kwh !== '' && r.pemakaian_kwh != null ? `${AppUtils.escapeHtml(r.pemakaian_kwh)} kWh` : ''
+        ].filter(Boolean).join(' • ');
 
         return `
           <div class="report-card ${isWarn ? 'warn-border' : ''}">
             <div class="report-card-top">
               <div>
                 <strong>${AppUtils.escapeHtml(r.nama)}</strong>
-                <div class="cust-idpel">${r.unit ? AppUtils.escapeHtml(r.unit) + ' • ' : ''}${AppUtils.escapeHtml(r.idpel)} • ${AppUtils.escapeHtml(r.tarif)}/${AppUtils.escapeHtml(r.daya)} VA</div>
+                <div class="cust-idpel">${r.unit ? AppUtils.escapeHtml(r.unit) + ' • ' : ''}${AppUtils.escapeHtml(r.idpel)} • ${AppUtils.escapeHtml(r.tarif)}/${AppUtils.escapeHtml(r.daya)} VA${extraEnergy ? ' • ' + extraEnergy : ''}</div>
                 <div class="muted-text">${AppUtils.escapeHtml(r.alamat)}</div>
               </div>
               ${distBadge}
             </div>
 
             <div class="recorded-meta">
-              <div><span class="k">Waktu Input:</span> <strong>${AppUtils.escapeHtml(r.waktu_input)}</strong></div>
-              <div><span class="k">Petugas:</span> <strong>${AppUtils.escapeHtml(r.petugas_nama)} (${AppUtils.escapeHtml(r.petugas_username)})</strong></div>
-              <div><span class="k">Status Serah:</span> <strong>${AppUtils.escapeHtml(r.status_serah)}</strong></div>
-              <div><span class="k">Keterangan:</span> ${AppUtils.escapeHtml(r.keterangan || '-')}</div>
+              <div><span class="k">Waktu Input</span><strong>${AppUtils.escapeHtml(r.waktu_input)}</strong></div>
+              <div><span class="k">Petugas</span><strong>${AppUtils.escapeHtml(r.petugas_nama)} (${AppUtils.escapeHtml(r.petugas_username)})</strong></div>
+              <div><span class="k">Status Serah</span><strong>${AppUtils.escapeHtml(r.status_serah)}</strong></div>
+              <div><span class="k">Keterangan</span><span>${AppUtils.escapeHtml(r.keterangan || '-')}</span></div>
             </div>
 
             <div class="report-coords">
               <div>
-                <div class="muted-text">📍 Maps Pelanggan</div>
+                <div class="muted-text">Maps Pelanggan</div>
                 <code>${AppUtils.escapeHtml(r.gps_pelanggan || '-')}</code>
               </div>
               <div>
-                <div class="muted-text">🔒 Maps Saat Input (Hidden) ${hiddenLink}</div>
+                <div class="muted-text">Maps Saat Input (Hidden) ${hiddenLink}</div>
                 <code>${AppUtils.escapeHtml(r.gps_input_hidden || 'Tidak terekam')}</code>
               </div>
             </div>
@@ -1024,6 +1054,8 @@
       lng: Number($('add-lng').value),
       foto_kwh: $('add-foto-kwh').value.trim(),
       foto_bangunan: $('add-foto-bangunan').value.trim(),
+      jam_nyala: $('add-jamnyala').value !== '' ? Number($('add-jamnyala').value) : '',
+      pemakaian_kwh: $('add-kwh').value !== '' ? Number($('add-kwh').value) : '',
       petugas_assigned: $('add-assigned').value.trim().toLowerCase()
     };
 
@@ -1037,7 +1069,7 @@
         AppUtils.showToast('IDPEL sudah ada di database.', 'warn');
         return;
       }
-      AppUtils.showToast('✅ Data TO berhasil ditambahkan!', 'success');
+      AppUtils.showToast('Data TO berhasil ditambahkan.', 'success');
       $('single-to-form').reset();
       $('import-modal').classList.add('hidden');
       await loadAllData(false);
@@ -1069,7 +1101,7 @@
         AppUtils.showToast(res.error || 'Import CSV gagal.', 'error');
         return;
       }
-      AppUtils.showToast(`✅ Berhasil import ${res.added} TO (dilewati duplikat: ${res.skipped}).`, 'success', 4000);
+      AppUtils.showToast(`Berhasil import ${res.added} TO (duplikat dilewati: ${res.skipped}).`, 'success', 4000);
       state.parsedCsvItems = [];
       $('input-csv-file').value = '';
       $('csv-preview-info').textContent = '';
@@ -1097,7 +1129,7 @@
         AppUtils.showToast(res.error || 'Gagal menambah user.', 'error');
         return;
       }
-      AppUtils.showToast('✅ Akun petugas berhasil dibuat!', 'success');
+      AppUtils.showToast('Akun petugas berhasil dibuat.', 'success');
       $('create-user-form').reset();
       $('user-modal').classList.add('hidden');
     } catch (err) {

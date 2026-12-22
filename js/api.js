@@ -5,7 +5,7 @@
  */
 window.AppApi = (function () {
   const SESSION_KEY = 'biller_session_v1';
-  const DEMO_DB_KEY = 'biller_demo_db_v2';
+  const DEMO_DB_KEY = 'biller_demo_db_v3';
 
   function isDemoMode() {
     const cfg = window.APP_CONFIG || {};
@@ -147,6 +147,8 @@ window.AppApi = (function () {
         tarif: cust.tarif,
         daya: cust.daya,
         alamat: cust.alamat,
+        jam_nyala: cust.jam_nyala != null ? cust.jam_nyala : '',
+        pemakaian_kwh: cust.pemakaian_kwh != null ? cust.pemakaian_kwh : '',
         petugas_username: sess.user.username,
         petugas_nama: sess.user.nama,
         status_serah: payload.status_serah,

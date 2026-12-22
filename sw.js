@@ -1,4 +1,4 @@
-const CACHE_NAME = 'biller-to-v1';
+const CACHE_NAME = 'buas-v2';
 const ASSETS = [
   './',
   './index.html',

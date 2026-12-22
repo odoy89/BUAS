@@ -357,7 +357,9 @@ window.AppUtils = (function () {
         lng: Number(String(getCol('lng', 7)).replace(',', '.')),
         foto_kwh: getCol('foto_kwh', 8),
         foto_bangunan: getCol('foto_bangunan', 9),
-        petugas_assigned: getCol('petugas_assigned', 10).toLowerCase()
+        jam_nyala: getCol('jam_nyala', 10),
+        pemakaian_kwh: getCol('pemakaian_kwh', 11),
+        petugas_assigned: getCol('petugas_assigned', 12).toLowerCase()
       });
     }
     return out;
@@ -373,6 +375,8 @@ window.AppUtils = (function () {
       'Tarif',
       'Daya',
       'Alamat',
+      'Jam Nyala',
+      'Pemakaian kWh',
       'Username Petugas',
       'Nama Petugas',
       'Status Penyerahan',
@@ -394,6 +398,8 @@ window.AppUtils = (function () {
       r.tarif,
       r.daya,
       r.alamat,
+      r.jam_nyala != null ? r.jam_nyala : '',
+      r.pemakaian_kwh != null ? r.pemakaian_kwh : '',
       r.petugas_username,
       r.petugas_nama,
       r.status_serah,

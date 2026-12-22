@@ -2,11 +2,15 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0f4c75" />
-  <title>BILLER TO - Aplikasi Antar Surat & Eviden</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#005b7f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>BUAS — Bukti Antar Surat</title>
   <link rel="manifest" href="manifest.json" />
-  <!-- Leaflet CSS (Peta Gratis OpenStreetMap / Satelit) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
@@ -15,52 +19,65 @@
   <!-- 1. LAYAR LOGIN                                                      -->
   <!-- =================================================================== -->
   <section id="login-screen" class="login-screen">
-    <div class="login-card">
-      <div class="login-brand">
-        <div class="brand-icon" aria-hidden="true">⚡</div>
-        <div>
-          <h1>BILLER TO</h1>
-          <p>Aplikasi Antar Surat &amp; Eviden Lapangan</p>
+    <div class="login-wrap">
+      <div class="login-card">
+        <div class="login-brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s7-5.6 7-12a7 7 0 1 0-14 0c0 6.4 7 12 7 12z"></path>
+              <circle cx="12" cy="10" r="2.6"></circle>
+            </svg>
+          </div>
+          <div>
+            <h1>BUAS</h1>
+            <p>Bukti Antar Surat &amp; Monitoring TO</p>
+          </div>
+        </div>
+
+        <div id="demo-banner" class="demo-banner hidden">
+          <strong>Mode Demo Lokal</strong> — Hubungkan ke Google Spreadsheet lewat <code>js/config.js</code>.
+        </div>
+
+        <form id="login-form" class="form-stack">
+          <div class="field">
+            <label for="login-username">Username Petugas</label>
+            <input id="login-username" type="text" autocomplete="username" placeholder="Masukkan username" required />
+          </div>
+          <div class="field">
+            <label for="login-password">Password</label>
+            <input id="login-password" type="password" autocomplete="current-password" placeholder="Masukkan password" required />
+          </div>
+          <div id="login-error" class="alert-error hidden"></div>
+          <button type="submit" id="btn-login" class="btn btn-primary btn-lg">Masuk</button>
+        </form>
+
+        <div id="demo-quick-login" class="demo-quick hidden">
+          <p class="muted-label">Akses Cepat Mode Demo</p>
+          <div class="quick-btns">
+            <button type="button" class="btn btn-outline btn-sm" data-demo-user="biller1" data-demo-pass="123">Akun Biller</button>
+            <button type="button" class="btn btn-outline btn-sm" data-demo-user="admin" data-demo-pass="123">Akun Admin</button>
+          </div>
         </div>
       </div>
-
-      <div id="demo-banner" class="demo-banner hidden">
-        <span><strong>Mode Demo Aktif</strong> — Data contoh lokal (siap dites langsung). Hubungkan ke Google Spreadsheet lewat <code>js/config.js</code>.</span>
-      </div>
-
-      <form id="login-form" class="form-stack">
-        <div class="field">
-          <label for="login-username">Username Petugas</label>
-          <input id="login-username" type="text" autocomplete="username" placeholder="Contoh: biller1 / admin" required />
-        </div>
-        <div class="field">
-          <label for="login-password">Password / PIN</label>
-          <input id="login-password" type="password" autocomplete="current-password" placeholder="Masukkan password" required />
-        </div>
-        <div id="login-error" class="alert-error hidden"></div>
-        <button type="submit" id="btn-login" class="btn btn-primary btn-lg">Masuk Aplikasi</button>
-      </form>
-
-      <div id="demo-quick-login" class="demo-quick hidden">
-        <p class="muted-label">Coba Cepat (Mode Demo):</p>
-        <div class="quick-btns">
-          <button type="button" class="btn btn-outline btn-sm" data-demo-user="biller1" data-demo-pass="123">👷 Login Biller (Asep)</button>
-          <button type="button" class="btn btn-outline btn-sm" data-demo-user="admin" data-demo-pass="123">🛡️ Login Admin</button>
-        </div>
-      </div>
+      <div class="login-foot">Sistem Operasional Lapangan • Versi 2.0</div>
     </div>
   </section>
 
   <!-- =================================================================== -->
-  <!-- 2. APLIKASI UTAMA (SETELAH LOGIN)                                   -->
+  <!-- 2. APLIKASI UTAMA                                                   -->
   <!-- =================================================================== -->
   <div id="app-shell" class="app-shell hidden">
-    <!-- Top Bar -->
+    <!-- Top Header -->
     <header class="topbar">
       <div class="topbar-left">
-        <span class="topbar-logo">⚡</span>
+        <div class="topbar-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s7-5.6 7-12a7 7 0 1 0-14 0c0 6.4 7 12 7 12z"></path>
+            <circle cx="12" cy="10" r="2.5"></circle>
+          </svg>
+        </div>
         <div class="topbar-title-wrap">
-          <div class="topbar-title">BILLER TO</div>
+          <div class="topbar-title">BUAS</div>
           <div class="topbar-sub">
             <span id="user-name-label">-</span>
             <span id="user-role-badge" class="role-badge">BILLER</span>
@@ -69,10 +86,15 @@
       </div>
       <div class="topbar-actions">
         <button id="btn-queue-sync" class="icon-btn queue-btn hidden" title="Kirim antrean offline">
-          📤 <span id="queue-count">0</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span id="queue-count">0</span>
         </button>
-        <button id="btn-refresh" class="icon-btn" title="Muat ulang data">🔄</button>
-        <button id="btn-logout" class="icon-btn" title="Keluar">🚪</button>
+        <button id="btn-refresh" class="icon-btn" title="Muat ulang data" aria-label="Muat ulang">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        </button>
+        <button id="btn-logout" class="icon-btn" title="Keluar" aria-label="Keluar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
       </div>
     </header>
 
@@ -80,63 +102,79 @@
     <main class="main-content">
       <!-- ==================== TAB 1: PETA & JALUR ==================== -->
       <section id="view-map" class="view active">
-        <!-- Ringkasan Dashboard Mini + Filter Unit Dinamis di atas peta -->
-        <div class="map-stats-bar">
-          <div class="mini-stat total">
-            <span class="mini-num" id="map-stat-total">0</span>
-            <span class="mini-lbl">Total TO</span>
-          </div>
-          <div class="mini-stat done">
-            <span class="mini-num" id="map-stat-done">0</span>
-            <span class="mini-lbl">Sudah</span>
-          </div>
-          <div class="mini-stat pending">
-            <span class="mini-num" id="map-stat-pending">0</span>
-            <span class="mini-lbl">Belum</span>
-          </div>
-        </div>
-        <div id="map-unit-bar" class="unit-filter-bar hidden">
-          <label for="map-filter-unit">🏢 Unit:</label>
-          <select id="map-filter-unit" class="select-sm unit-select">
-            <option value="ALL">Semua Unit</option>
-          </select>
-        </div>
-
-        <!-- Area Peta Leaflet -->
         <div class="map-container-wrap">
           <div id="map"></div>
 
-          <!-- Tombol Kontrol Mengambang di Peta -->
-          <div class="map-fab-group">
-            <button id="btn-build-route" class="fab-pill fab-primary" title="Buat jalur TO terdekat searah jalan">
-              🧭 Jalur TO Terdekat
-            </button>
-            <button id="btn-clear-route" class="fab-pill fab-neutral hidden" title="Hapus garis jalur">
-              ✕ Hapus Jalur
-            </button>
-            <button id="btn-my-location" class="fab-round" title="Posisi GPS Saya">📍</button>
-            <button id="btn-toggle-layer" class="fab-round" title="Ganti Peta Jalan / Satelit">🛰️</button>
+          <!-- Floating Glass HUD di Atas Peta -->
+          <div class="map-hud-top">
+            <div class="hud-stats">
+              <div class="hud-chip">
+                <span class="hud-dot dot-slate"></span>
+                <span class="hud-val" id="map-stat-total">0</span>
+                <span class="hud-lbl">TO</span>
+              </div>
+              <div class="hud-sep"></div>
+              <div class="hud-chip">
+                <span class="hud-dot dot-green"></span>
+                <span class="hud-val" id="map-stat-done">0</span>
+                <span class="hud-lbl">Sudah</span>
+              </div>
+              <div class="hud-sep"></div>
+              <div class="hud-chip">
+                <span class="hud-dot dot-red"></span>
+                <span class="hud-val" id="map-stat-pending">0</span>
+                <span class="hud-lbl">Belum</span>
+              </div>
+            </div>
+            <div id="map-unit-bar" class="hud-unit-wrap hidden">
+              <select id="map-filter-unit" class="hud-unit-select" aria-label="Filter Unit">
+                <option value="ALL">Semua Unit</option>
+              </select>
+            </div>
           </div>
 
-          <!-- Legenda Warna Titik -->
+          <!-- Kontrol Kanan Peta (Lokasi & Satelit) -->
+          <div class="map-side-controls">
+            <button id="btn-my-location" class="map-ctrl-btn" title="Posisi Saya" aria-label="Posisi Saya">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+            </button>
+            <button id="btn-toggle-layer" class="map-ctrl-btn" title="Peta Jalan / Satelit" aria-label="Ganti Tampilan Peta">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            </button>
+          </div>
+
+          <!-- Tombol Jalur Terdekat (Kanan Bawah, Ramah Jempol) -->
+          <div class="map-bottom-actions">
+            <button id="btn-clear-route" class="fab-pill fab-neutral hidden">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              <span>Hapus Jalur</span>
+            </button>
+            <button id="btn-build-route" class="fab-pill fab-primary">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+              <span>Jalur Terdekat</span>
+            </button>
+          </div>
+
+          <!-- Legenda Ringkas -->
           <div class="map-legend">
-            <span><i class="dot dot-red"></i> Belum</span>
-            <span><i class="dot dot-green"></i> Sudah</span>
-            <span><i class="dot dot-blue"></i> Posisi Saya</span>
-            <span id="legend-admin-gps" class="hidden"><i class="dot dot-purple"></i> GPS Input</span>
+            <span><i class="dot dot-red"></i>Belum</span>
+            <span><i class="dot dot-green"></i>Sudah</span>
+            <span id="legend-admin-gps" class="hidden"><i class="dot dot-indigo"></i>GPS Input</span>
           </div>
         </div>
 
-        <!-- Drawer / Panel Urutan Jalur TO Terdekat -->
+        <!-- Drawer Urutan Jalur TO Terdekat -->
         <div id="route-panel" class="route-panel hidden">
           <div class="route-panel-head">
             <div>
-              <strong>Urutan Jalur TO Terdekat</strong>
+              <div class="route-title">Urutan Jalur TO Terdekat</div>
               <div id="route-summary-text" class="route-sub">Menghitung rute...</div>
             </div>
             <div class="route-head-actions">
-              <button id="btn-open-gmaps-multi" class="btn btn-sm btn-primary">🗺️ Google Maps</button>
-              <button id="btn-toggle-route-list" class="btn btn-sm btn-outline">▲</button>
+              <button id="btn-open-gmaps-multi" class="btn btn-sm btn-primary">Navigasi Maps</button>
+              <button id="btn-toggle-route-list" class="btn btn-sm btn-outline" aria-label="Lipat daftar">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
             </div>
           </div>
           <div id="route-stops-list" class="route-stops-list"></div>
@@ -146,28 +184,28 @@
       <!-- ==================== TAB 2: DASHBOARD & DAFTAR TO ==================== -->
       <section id="view-list" class="view">
         <div class="page-pad">
-          <!-- Dashboard Jumlah TO Sudah & Belum -->
+          <!-- Ringkasan Progress TO -->
           <div class="dashboard-card">
-            <div class="dash-header">
+            <div class="dash-top">
               <div>
-                <h2>Dashboard Progress TO</h2>
-                <p id="dash-subtitle" class="muted-text">Pantau pencapaian antar surat</p>
+                <h2>Progress Target Operasi</h2>
+                <p id="dash-subtitle" class="muted-text">Pantau status antar surat lapangan</p>
               </div>
-              <div class="dash-percent" id="dash-percent">0%</div>
+              <div class="dash-percent-badge" id="dash-percent">0%</div>
             </div>
             <div class="progress-track">
               <div id="dash-progress-bar" class="progress-fill" style="width: 0%"></div>
             </div>
             <div class="dash-grid">
-              <div class="stat-box box-total">
+              <div class="stat-box">
                 <div class="stat-val" id="stat-total">0</div>
                 <div class="stat-name">Total TO</div>
               </div>
-              <div class="stat-box box-done">
+              <div class="stat-box is-done">
                 <div class="stat-val" id="stat-done">0</div>
                 <div class="stat-name">Sudah Diisi</div>
               </div>
-              <div class="stat-box box-pending">
+              <div class="stat-box is-pending">
                 <div class="stat-val" id="stat-pending">0</div>
                 <div class="stat-name">Belum Diisi</div>
               </div>
@@ -177,16 +215,19 @@
           <!-- Pencarian & Filter -->
           <div class="toolbar">
             <div class="search-row">
-              <input id="search-input" type="search" class="search-input" placeholder="Cari Unit, IDPEL, Nama, atau Alamat..." />
-              <select id="list-filter-unit" class="select-sm unit-select-list hidden" title="Filter berdasarkan Unit">
+              <div class="search-wrap">
+                <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input id="search-input" type="search" class="search-input" placeholder="Cari IDPEL, Nama, Unit, atau Alamat..." />
+              </div>
+              <select id="list-filter-unit" class="select-sm unit-select-list hidden" aria-label="Filter Unit">
                 <option value="ALL">Semua Unit</option>
               </select>
             </div>
             <div class="filter-chips">
               <button class="chip active" data-filter="ALL">Semua</button>
-              <button class="chip" data-filter="BELUM">🔴 Belum</button>
-              <button class="chip" data-filter="SUDAH">🟢 Sudah</button>
-              <button class="chip chip-sort" id="btn-sort-nearest">📍 Urut Terdekat</button>
+              <button class="chip" data-filter="BELUM">Belum Diisi</button>
+              <button class="chip" data-filter="SUDAH">Sudah Diisi</button>
+              <button class="chip chip-sort" id="btn-sort-nearest">Urut Terdekat</button>
             </div>
           </div>
 
@@ -195,37 +236,37 @@
         </div>
       </section>
 
-      <!-- ==================== TAB 3: LAPORAN & ADMIN (KHUSUS ADMIN) ==================== -->
+      <!-- ==================== TAB 3: LAPORAN & ADMIN ==================== -->
       <section id="view-admin" class="view">
         <div class="page-pad">
           <div class="admin-header-bar">
             <div>
-              <h2>Panel Administrator &amp; Laporan</h2>
-              <p class="muted-text">Akses koordinat GPS aktual (hidden), verifikasi jarak &amp; kelola TO</p>
+              <h2>Administrator &amp; Laporan</h2>
+              <p class="muted-text">Verifikasi koordinat aktual, rekap unit, dan kelola master TO</p>
             </div>
             <div class="admin-actions-row">
-              <button id="btn-export-csv" class="btn btn-primary btn-sm">📥 Export Excel (CSV)</button>
-              <button id="btn-open-import" class="btn btn-outline btn-sm">➕ Tambah / Import TO</button>
-              <button id="btn-open-user-modal" class="btn btn-outline btn-sm">👤 Tambah Petugas</button>
+              <button id="btn-export-csv" class="btn btn-primary btn-sm">Export Excel</button>
+              <button id="btn-open-import" class="btn btn-outline btn-sm">Import TO</button>
+              <button id="btn-open-user-modal" class="btn btn-outline btn-sm">Tambah User</button>
             </div>
           </div>
 
-          <!-- Rekap Per Unit (Dinamis sesuai Master TO) -->
+          <!-- Rekap Per Unit -->
           <div class="card-block">
-            <h3 class="block-title">Rekap Progress Per Unit</h3>
+            <h3 class="block-title">Progress Per Unit</h3>
             <div id="admin-unit-summary" class="officer-grid"></div>
           </div>
 
           <!-- Rekap Per Petugas -->
           <div class="card-block">
-            <h3 class="block-title">Rekap Progress Per Petugas</h3>
+            <h3 class="block-title">Progress Per Petugas</h3>
             <div id="admin-officer-summary" class="officer-grid"></div>
           </div>
 
-          <!-- Filter Laporan -->
+          <!-- Laporan & Hidden GPS -->
           <div class="card-block">
             <div class="report-head">
-              <h3 class="block-title">Laporan Eviden &amp; Verifikasi GPS Input (Hidden)</h3>
+              <h3 class="block-title">Laporan Eviden &amp; Verifikasi Lokasi</h3>
               <div class="report-filters">
                 <select id="admin-filter-unit" class="select-sm">
                   <option value="ALL">Semua Unit</option>
@@ -235,8 +276,8 @@
                 </select>
                 <select id="admin-filter-distance" class="select-sm">
                   <option value="ALL">Semua Jarak</option>
-                  <option value="WARN">⚠️ Jarak &gt; 100m</option>
-                  <option value="OK">✅ Sesuai Lokasi (&le; 100m)</option>
+                  <option value="WARN">Jarak &gt; 100 m</option>
+                  <option value="OK">Sesuai (&le; 100 m)</option>
                 </select>
               </div>
             </div>
@@ -249,83 +290,115 @@
     <!-- Bottom Navigation -->
     <nav class="bottom-nav">
       <button class="nav-item active" data-tab="map">
-        <span class="nav-icon">🗺️</span>
-        <span class="nav-label">Peta &amp; Jalur</span>
+        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+        <span class="nav-label">Peta</span>
       </button>
       <button class="nav-item" data-tab="list">
-        <span class="nav-icon">📋</span>
-        <span class="nav-label">Dashboard TO</span>
+        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        <span class="nav-label">Daftar TO</span>
       </button>
       <button class="nav-item hidden" id="nav-admin-tab" data-tab="admin">
-        <span class="nav-icon">🛡️</span>
-        <span class="nav-label">Admin &amp; Laporan</span>
+        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span class="nav-label">Admin</span>
       </button>
     </nav>
   </div>
 
   <!-- =================================================================== -->
-  <!-- 3. MODAL / BOTTOM SHEET: DATA PELANGGAN + FORM INPUT EVIDEN         -->
+  <!-- 3. BOTTOM SHEET: DETAIL PELANGGAN + INPUT EVIDEN                    -->
   <!-- =================================================================== -->
   <div id="customer-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
     <div class="modal-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-header">
-        <div>
-          <span id="modal-status-pill" class="status-pill pending">BELUM DIISI</span>
+        <div class="modal-title-group">
+          <div class="modal-badges">
+            <span id="modal-status-pill" class="status-pill pending">BELUM</span>
+            <span id="modal-cust-unit-pill" class="unit-pill">-</span>
+          </div>
           <h3 id="modal-cust-name">Nama Pelanggan</h3>
           <div id="modal-cust-idpel" class="modal-sub">IDPEL: -</div>
         </div>
-        <button id="btn-close-modal" class="close-btn" aria-label="Tutup">✕</button>
+        <button id="btn-close-modal" class="close-btn" aria-label="Tutup">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
 
       <div class="modal-body">
-        <!-- Info Data Pelanggan -->
+        <!-- Detail Data Pelanggan -->
         <div class="info-card">
-          <div class="info-grid-3">
-            <div><span class="k">Unit</span><strong id="modal-cust-unit">-</strong></div>
-            <div><span class="k">Tarif / Daya</span><strong id="modal-cust-tarif">-</strong></div>
-            <div><span class="k">Petugas</span><strong id="modal-cust-assigned">-</strong></div>
-          </div>
-          <div class="info-row">
-            <span class="k">Alamat</span>
-            <div id="modal-cust-alamat" class="v">-</div>
-          </div>
-          <div class="info-actions">
-            <a id="modal-gmaps-link" href="#" target="_blank" rel="noopener" class="btn btn-outline btn-sm">🧭 Arahkan di Google Maps</a>
-            <button id="btn-focus-on-map" type="button" class="btn btn-outline btn-sm">📍 Lihat di Peta</button>
+          <div class="metrics-grid">
+            <div class="metric-cell">
+              <span class="k">Tarif / Daya</span>
+              <strong id="modal-cust-tarif">-</strong>
+            </div>
+            <div class="metric-cell">
+              <span class="k">Jam Nyala</span>
+              <strong id="modal-cust-jamnyala">-</strong>
+            </div>
+            <div class="metric-cell">
+              <span class="k">Pemakaian kWh</span>
+              <strong id="modal-cust-kwh">-</strong>
+            </div>
+            <div class="metric-cell">
+              <span class="k">Petugas</span>
+              <strong id="modal-cust-assigned">-</strong>
+            </div>
           </div>
 
-          <!-- Foto Referensi Pelanggan: Foto kWh & Foto Bangunan -->
+          <div class="address-box">
+            <span class="k">Alamat Pelanggan</span>
+            <div id="modal-cust-alamat" class="v">-</div>
+          </div>
+
+          <div class="info-actions">
+            <a id="modal-gmaps-link" href="#" target="_blank" rel="noopener" class="btn btn-primary btn-sm flex-1">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+              Arahkan Google Maps
+            </a>
+            <button id="btn-focus-on-map" type="button" class="btn btn-outline btn-sm">Lihat Peta</button>
+          </div>
+
+          <!-- Foto Referensi: Foto kWh & Foto Bangunan -->
           <div class="ref-photos">
             <div class="ref-photo-box">
               <div class="ref-photo-lbl">Foto kWh</div>
               <img id="modal-foto-kwh" class="zoomable-img" alt="Foto kWh" />
-              <div id="modal-foto-kwh-empty" class="photo-empty hidden">Belum ada foto kWh</div>
+              <div id="modal-foto-kwh-empty" class="photo-empty hidden">Tidak ada foto</div>
             </div>
             <div class="ref-photo-box">
               <div class="ref-photo-lbl">Foto Bangunan</div>
               <img id="modal-foto-bangunan" class="zoomable-img" alt="Foto Bangunan" />
-              <div id="modal-foto-bangunan-empty" class="photo-empty hidden">Belum ada foto bangunan</div>
+              <div id="modal-foto-bangunan-empty" class="photo-empty hidden">Tidak ada foto</div>
             </div>
           </div>
         </div>
 
-        <!-- Ringkasan Eviden Tercatat (Jika sudah pernah diisi) -->
+        <!-- Data Tercatat (Jika sudah diisi) -->
         <div id="recorded-eviden-box" class="recorded-box hidden">
           <div class="recorded-head">
-            <strong>✅ Data Pelanggan Tercatat</strong>
+            <strong>Data Eviden Tercatat</strong>
             <span id="rec-waktu" class="muted-text">-</span>
           </div>
           <div class="recorded-meta">
-            <div><span class="k">Status Serah:</span> <strong id="rec-status">-</strong></div>
-            <div><span class="k">Petugas Input:</span> <strong id="rec-petugas">-</strong></div>
-            <div><span class="k">Keterangan:</span> <span id="rec-ket">-</span></div>
+            <div><span class="k">Status Serah</span><strong id="rec-status">-</strong></div>
+            <div><span class="k">Petugas Input</span><strong id="rec-petugas">-</strong></div>
+            <div><span class="k">Keterangan</span><span id="rec-ket">-</span></div>
           </div>
-          <!-- Blok Khusus Admin: GPS Input Hidden -->
+
+          <!-- Khusus Admin: GPS Input Hidden -->
           <div id="rec-admin-gps-box" class="admin-gps-box hidden">
-            <div><strong>🔒 GPS Saat Input (Hidden / Admin Only):</strong> <span id="rec-hidden-gps">-</span></div>
-            <div><strong>Selisih Jarak dari Pelanggan:</strong> <span id="rec-jarak-badge">-</span></div>
-            <a id="rec-hidden-gmaps-link" href="#" target="_blank" rel="noopener" class="link-inline">Lihat Titik Input di Google Maps ↗</a>
+            <div class="admin-gps-row">
+              <span>GPS Aktual Input (Admin)</span>
+              <code id="rec-hidden-gps">-</code>
+            </div>
+            <div class="admin-gps-row">
+              <span>Selisih Jarak</span>
+              <span id="rec-jarak-badge">-</span>
+            </div>
+            <a id="rec-hidden-gmaps-link" href="#" target="_blank" rel="noopener" class="link-inline">Buka Titik Input di Google Maps</a>
           </div>
+
           <div class="ref-photos">
             <div class="ref-photo-box">
               <div class="ref-photo-lbl">Foto Eviden Antar Surat</div>
@@ -336,25 +409,27 @@
               <img id="rec-foto-rumah" class="zoomable-img" alt="Foto Rumah" />
             </div>
           </div>
-          <button id="btn-show-reinput" type="button" class="btn btn-outline btn-sm full-w">✏️ Input Ulang / Perbarui Eviden</button>
+          <button id="btn-show-reinput" type="button" class="btn btn-outline btn-sm full-w">Perbarui / Input Ulang Eviden</button>
         </div>
 
         <!-- Form Input Eviden Super Simpel -->
         <form id="eviden-form" class="eviden-form">
-          <h4 class="form-section-title">Input Eviden Antar Surat</h4>
+          <div class="section-divider">Input Eviden Antar Surat</div>
 
-          <!-- 2 Tombol Kamera Besar (Ramah Jempol di Lapangan) -->
+          <!-- 2 Kartu Kamera Besar -->
           <div class="capture-grid">
             <label class="capture-card" for="input-foto-eviden">
               <input id="input-foto-eviden" type="file" accept="image/*" capture="environment" class="sr-only" />
               <div id="preview-eviden-wrap" class="capture-preview hidden">
                 <img id="preview-eviden-img" alt="Preview Eviden" />
-                <span class="retake-tag">📷 Ulangi</span>
+                <span class="retake-tag">Ambil Ulang</span>
               </div>
               <div id="placeholder-eviden" class="capture-placeholder">
-                <span class="cap-icon">📩</span>
-                <strong>Foto Eviden Antar Surat</strong>
-                <small>Ketuk untuk buka kamera</small>
+                <div class="cap-circle">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                </div>
+                <strong>Foto Eviden Surat</strong>
+                <small>Ketuk ambil foto</small>
               </div>
             </label>
 
@@ -362,21 +437,35 @@
               <input id="input-foto-rumah" type="file" accept="image/*" capture="environment" class="sr-only" />
               <div id="preview-rumah-wrap" class="capture-preview hidden">
                 <img id="preview-rumah-img" alt="Preview Rumah" />
-                <span class="retake-tag">📷 Ulangi</span>
+                <span class="retake-tag">Ambil Ulang</span>
               </div>
               <div id="placeholder-rumah" class="capture-placeholder">
-                <span class="cap-icon">🏠</span>
+                <div class="cap-circle">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                </div>
                 <strong>Foto Rumah</strong>
-                <small>Ketuk untuk buka kamera</small>
+                <small>Ketuk ambil foto</small>
               </div>
             </label>
           </div>
 
-          <!-- Pilihan Combo (Sesuai Alur) -->
+          <!-- Pilihan Status 1-Tap (Combo) -->
           <div class="field">
-            <label for="input-status-serah">Status Penyerahan Surat *</label>
-            <select id="input-status-serah" required>
-              <option value="">-- Pilih status penerimaan --</option>
+            <label>Status Penyerahan Surat</label>
+            <div class="choice-stack">
+              <label class="choice-card">
+                <input type="radio" name="status_serah_radio" value="Diterima penghuni/wakil pelanggan" />
+                <span class="choice-dot"></span>
+                <span class="choice-text">Diterima penghuni / wakil pelanggan</span>
+              </label>
+              <label class="choice-card">
+                <input type="radio" name="status_serah_radio" value="Diselipkan di bangunan / pagar" />
+                <span class="choice-dot"></span>
+                <span class="choice-text">Diselipkan di bangunan / pagar</span>
+              </label>
+            </div>
+            <select id="input-status-serah" class="sr-only" tabindex="-1" aria-hidden="true">
+              <option value="">-- Pilih --</option>
               <option value="Diterima penghuni/wakil pelanggan">Diterima penghuni/wakil pelanggan</option>
               <option value="Diselipkan di bangunan / pagar">Diselipkan di bangunan / pagar</option>
             </select>
@@ -384,21 +473,20 @@
 
           <!-- Keterangan -->
           <div class="field">
-            <label for="input-keterangan">Keterangan</label>
-            <textarea id="input-keterangan" rows="2" placeholder="Contoh: Diterima istri / diselipkan di pagar depan..."></textarea>
+            <label for="input-keterangan">Keterangan <span class="opt-tag">(opsional)</span></label>
+            <textarea id="input-keterangan" rows="2" placeholder="Catatan singkat di lokasi..."></textarea>
           </div>
 
-          <!-- Petugas (Otomatis sesuai login) -->
-          <div class="field">
-            <label for="input-petugas-readonly">Petugas (Sesuai User Login)</label>
-            <input id="input-petugas-readonly" type="text" readonly class="input-readonly" />
+          <!-- Petugas -->
+          <div class="officer-strip">
+            <span>Petugas</span>
+            <strong id="input-petugas-label">-</strong>
           </div>
 
-          <!-- Hidden GPS direkam otomatis tanpa ditampilkan ke biller -->
           <div id="eviden-error" class="alert-error hidden"></div>
 
           <button type="submit" id="btn-submit-eviden" class="btn btn-success btn-lg full-w">
-            ✅ Simpan Eviden
+            Simpan Eviden
           </button>
         </form>
       </div>
@@ -406,16 +494,19 @@
   </div>
 
   <!-- =================================================================== -->
-  <!-- 4. MODAL IMPORT / TAMBAH TO (KHUSUS ADMIN)                          -->
+  <!-- 4. MODAL IMPORT / TAMBAH TO (ADMIN)                                 -->
   <!-- =================================================================== -->
   <div id="import-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
     <div class="modal-sheet modal-md">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-header">
         <div>
-          <h3>Tambah / Import Data TO</h3>
-          <div class="modal-sub">Input satu pelanggan atau unggah file CSV sekaligus</div>
+          <h3>Tambah / Import Master TO</h3>
+          <div class="modal-sub">Input satuan atau unggah file CSV</div>
         </div>
-        <button id="btn-close-import" class="close-btn">✕</button>
+        <button id="btn-close-import" class="close-btn" aria-label="Tutup">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
       <div class="modal-body">
         <div class="import-tabs">
@@ -449,6 +540,16 @@
               <input id="add-daya" type="number" placeholder="1300" value="1300" />
             </div>
           </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Jam Nyala</label>
+              <input id="add-jamnyala" type="number" step="any" placeholder="142.5" />
+            </div>
+            <div class="field">
+              <label>Pemakaian kWh</label>
+              <input id="add-kwh" type="number" step="any" placeholder="185" />
+            </div>
+          </div>
           <div class="field">
             <label>Alamat *</label>
             <input id="add-alamat" required placeholder="Jl. Contoh No. 10" />
@@ -456,24 +557,24 @@
           <div class="grid-2">
             <div class="field">
               <label>Latitude *</label>
-              <input id="add-lat" type="number" step="any" required placeholder="-6.9150" />
+              <input id="add-lat" type="number" step="any" required placeholder="-5.4175" />
             </div>
             <div class="field">
               <label>Longitude *</label>
-              <input id="add-lng" type="number" step="any" required placeholder="107.6120" />
+              <input id="add-lng" type="number" step="any" required placeholder="105.2583" />
             </div>
           </div>
           <div class="field">
-            <label>Tugaskan ke Username Biller (kosongkan = semua biller)</label>
+            <label>Username Biller (kosongkan = semua biller di unit)</label>
             <input id="add-assigned" placeholder="Contoh: biller1" />
           </div>
           <div class="grid-2">
             <div class="field">
-              <label>Link Foto kWh (Opsional)</label>
+              <label>Link Foto kWh</label>
               <input id="add-foto-kwh" placeholder="https://..." />
             </div>
             <div class="field">
-              <label>Link Foto Bangunan (Opsional)</label>
+              <label>Link Foto Bangunan</label>
               <input id="add-foto-bangunan" placeholder="https://..." />
             </div>
           </div>
@@ -482,8 +583,8 @@
 
         <div id="csv-import-pane" class="form-stack hidden">
           <p class="muted-text">
-            Format kolom CSV (baris pertama header):<br/>
-            <code>unit,idpel,nama,tarif,daya,alamat,lat,lng,foto_kwh,foto_bangunan,petugas_assigned</code>
+            Header kolom CSV:<br/>
+            <code>unit,idpel,nama,tarif,daya,alamat,lat,lng,foto_kwh,foto_bangunan,jam_nyala,pemakaian_kwh,petugas_assigned</code>
           </p>
           <input id="input-csv-file" type="file" accept=".csv,text/csv" />
           <div id="csv-preview-info" class="muted-text"></div>
@@ -494,16 +595,19 @@
   </div>
 
   <!-- =================================================================== -->
-  <!-- 5. MODAL TAMBAH USER BILLER (KHUSUS ADMIN)                          -->
+  <!-- 5. MODAL TAMBAH USER (ADMIN)                                        -->
   <!-- =================================================================== -->
   <div id="user-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
     <div class="modal-sheet modal-md">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-header">
         <div>
           <h3>Tambah Akun Petugas / Admin</h3>
-          <div class="modal-sub">Password otomatis di-hash aman di Spreadsheet</div>
+          <div class="modal-sub">Password otomatis terenkripsi SHA-256</div>
         </div>
-        <button id="btn-close-user" class="close-btn">✕</button>
+        <button id="btn-close-user" class="close-btn" aria-label="Tutup">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
       <div class="modal-body">
         <form id="create-user-form" class="form-stack">
@@ -525,13 +629,13 @@
             <div class="field">
               <label>Role</label>
               <select id="new-u-role">
-                <option value="biller">Biller (Petugas Lapangan)</option>
+                <option value="biller">Biller (Lapangan)</option>
                 <option value="admin">Administrator</option>
               </select>
             </div>
             <div class="field">
-              <label>Unit (ALL = Semua Unit)</label>
-              <input id="new-u-unit" list="unit-datalist" placeholder="Contoh: ULP TANJUNG KARANG / ALL" value="ALL" />
+              <label>Unit (ALL = Semua)</label>
+              <input id="new-u-unit" list="unit-datalist" placeholder="ULP TANJUNG KARANG / ALL" value="ALL" />
             </div>
           </div>
           <button type="submit" class="btn btn-primary btn-lg">Simpan Akun</button>
@@ -541,17 +645,18 @@
   </div>
 
   <!-- =================================================================== -->
-  <!-- 6. LIGHTBOX PREVIEW FOTO + TOAST NOTIFIKASI                         -->
+  <!-- 6. LIGHTBOX & TOAST                                                 -->
   <!-- =================================================================== -->
   <div id="lightbox" class="lightbox hidden">
-    <button id="btn-close-lightbox" class="lightbox-close">✕</button>
-    <img id="lightbox-img" alt="Preview Besar" />
+    <button id="btn-close-lightbox" class="lightbox-close" aria-label="Tutup">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+    <img id="lightbox-img" alt="Preview Foto" />
     <div id="lightbox-caption" class="lightbox-caption"></div>
   </div>
 
   <div id="toast-container" class="toast-container"></div>
 
-  <!-- Scripts -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="js/config.js"></script>
   <script src="js/demo-data.js"></script>

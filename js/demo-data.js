@@ -50,6 +50,8 @@ window.DEMO_SEED = (function () {
       lng: 105.25831,
       foto_kwh: svgPlaceholder('Foto kWh Meter', 'IDPEL 531001234501 • R1/1300 VA', '#0f4c75', '#1b6ca8', 'kwh'),
       foto_bangunan: svgPlaceholder('Foto Bangunan', 'Rumah Pagar Hitam • No. 12', '#1e3a5f', '#0f766e', 'house'),
+      jam_nyala: 142.5,
+      pemakaian_kwh: 185,
       petugas_assigned: 'biller1',
       status: 'BELUM',
       updated_at: ''
@@ -65,6 +67,8 @@ window.DEMO_SEED = (function () {
       lng: 105.25591,
       foto_kwh: svgPlaceholder('Foto kWh Meter', 'IDPEL 531001234502 • R1M/900 VA', '#0f4c75', '#2563eb', 'kwh'),
       foto_bangunan: svgPlaceholder('Foto Bangunan', 'Ruko Cat Krem • No. 45', '#0f766e', '#115e59', 'house'),
+      jam_nyala: 98.2,
+      pemakaian_kwh: 88,
       petugas_assigned: 'biller1',
       status: 'BELUM',
       updated_at: ''
@@ -80,6 +84,8 @@ window.DEMO_SEED = (function () {
       lng: 105.26095,
       foto_kwh: svgPlaceholder('Foto kWh Meter', 'IDPEL 531001234503 • B1/2200 VA', '#1e40af', '#0284c7', 'kwh'),
       foto_bangunan: svgPlaceholder('Foto Bangunan', 'Toko Roller Door Biru • No. 88', '#334155', '#0f4c75', 'house'),
+      jam_nyala: 215.0,
+      pemakaian_kwh: 473,
       petugas_assigned: 'biller1',
       status: 'SUDAH',
       updated_at: '2026-12-22 08:15:20'
@@ -95,6 +101,8 @@ window.DEMO_SEED = (function () {
       lng: 105.26335,
       foto_kwh: svgPlaceholder('Foto kWh Meter', 'IDPEL 531001234504 • R2/3500 VA', '#0f4c75', '#0e7490', 'kwh'),
       foto_bangunan: svgPlaceholder('Foto Bangunan', 'Rumah Tingkat Putih • No. 34', '#1e293b', '#0f766e', 'house'),
+      jam_nyala: 168.0,
+      pemakaian_kwh: 588,
       petugas_assigned: 'biller1',
       status: 'BELUM',
       updated_at: ''
@@ -110,6 +118,8 @@ window.DEMO_SEED = (function () {
       lng: 105.26625,
       foto_kwh: svgPlaceholder('Foto kWh Meter', 'IDPEL 531001234505 • B1/1300 VA', '#0369a1', '#0f4c75', 'kwh'),
       foto_bangunan: svgPlaceholder('Foto Bangunan', 'Warung Pojok Kanopi Hijau', '#065f46', '#0f766e', 'house'),
+      jam_nyala: 184.6,
+      pemakaian_kwh: 240,
       petugas_assigned: 'biller1',
       status: 'BELUM',
       updated_at: ''
@@ -125,6 +135,8 @@ window.DEMO_SEED = (function () {
       lng: 105.26285,
       foto_kwh: svgPlaceholder('Foto kWh Meter', 'IDPEL 531001234507 • R1/900 VA', '#0f4c75', '#155e75', 'kwh'),
       foto_bangunan: svgPlaceholder('Foto Bangunan', 'Rumah Teras Keramik • No. 22', '#0f172a', '#1e3a5f', 'house'),
+      jam_nyala: 112.0,
+      pemakaian_kwh: 101,
       petugas_assigned: 'biller1',
       status: 'SUDAH',
       updated_at: '2026-12-22 08:28:05'
@@ -140,6 +152,8 @@ window.DEMO_SEED = (function () {
       lng: 105.26242,
       foto_kwh: svgPlaceholder('Foto kWh Meter', 'IDPEL 531001234508 • B2/6600 VA', '#1e3a8a', '#0369a1', 'kwh'),
       foto_bangunan: svgPlaceholder('Foto Bangunan', 'Kantor 2 Lantai Kaca', '#1e293b', '#0f4c75', 'house'),
+      jam_nyala: 245.5,
+      pemakaian_kwh: 1620,
       petugas_assigned: 'biller2',
       status: 'BELUM',
       updated_at: ''
@@ -155,6 +169,8 @@ window.DEMO_SEED = (function () {
       lng: 105.27410,
       foto_kwh: svgPlaceholder('Foto kWh Meter', 'IDPEL 531001234509 • R1/2200 VA', '#1d4ed8', '#0284c7', 'kwh'),
       foto_bangunan: svgPlaceholder('Foto Bangunan', 'Rumah Pagar Kayu • No. 14', '#334155', '#1e3a8a', 'house'),
+      jam_nyala: 156.0,
+      pemakaian_kwh: 343,
       petugas_assigned: '',
       status: 'BELUM',
       updated_at: ''

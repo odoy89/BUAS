@@ -100,9 +100,10 @@ window.AppMap = (function () {
       });
 
       // Tooltip singkat saat hover desktop
-      const unitLine = c.unit ? `<small>${window.AppUtils.escapeHtml(c.unit)}</small><br>` : '';
+      const unitLine = c.unit ? `<small style="color:#005b7f;font-weight:700">${window.AppUtils.escapeHtml(c.unit)}</small><br>` : '';
+      const kwhInfo = c.pemakaian_kwh !== '' && c.pemakaian_kwh != null ? ` • ${window.AppUtils.escapeHtml(c.pemakaian_kwh)} kWh` : '';
       marker.bindTooltip(
-        `${unitLine}<strong>${window.AppUtils.escapeHtml(c.nama)}</strong><br>${window.AppUtils.escapeHtml(c.idpel)} (${isDone ? 'SUDAH' : 'BELUM'})`,
+        `${unitLine}<strong>${window.AppUtils.escapeHtml(c.nama)}</strong><br>${window.AppUtils.escapeHtml(c.idpel)}${kwhInfo}`,
         { direction: 'top', offset: [0, -28] }
       );
 
@@ -123,7 +124,7 @@ window.AppMap = (function () {
             zIndexOffset: 50
           });
           gpsMarker.bindTooltip(
-            `🔒 GPS Input Biller (${window.AppUtils.escapeHtml(c.eviden.petugas_nama)})<br>IDPEL: ${window.AppUtils.escapeHtml(c.idpel)} • Jarak: ${window.AppUtils.formatDistance(c.eviden.jarak_dari_pelanggan_m)}`,
+            `GPS Input (${window.AppUtils.escapeHtml(c.eviden.petugas_nama)})<br>IDPEL: ${window.AppUtils.escapeHtml(c.idpel)} • Jarak: ${window.AppUtils.formatDistance(c.eviden.jarak_dari_pelanggan_m)}`,
             { direction: 'top', offset: [0, -22] }
           );
           gpsMarker.on('click', () => {
@@ -132,10 +133,10 @@ window.AppMap = (function () {
           gpsMarker.addTo(adminGpsLayer);
 
           L.polyline([[c.lat, c.lng], [parts[0], parts[1]]], {
-            color: '#7c3aed',
+            color: '#4f46e5',
             weight: 2,
             dashArray: '5, 6',
-            opacity: 0.75
+            opacity: 0.78
           }).addTo(adminGpsLayer);
         }
       }
@@ -180,7 +181,7 @@ window.AppMap = (function () {
     }).addTo(routeLayer);
 
     const line = L.polyline(coords, {
-      color: '#0284c7',
+      color: '#005b7f',
       weight: 4.5,
       opacity: 0.95,
       dashArray: isRoad ? null : '8, 8'

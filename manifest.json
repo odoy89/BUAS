@@ -1,15 +1,15 @@
 {
-  "name": "BILLER TO - Aplikasi Antar Surat Pelanggan",
-  "short_name": "Biller TO",
-  "description": "Aplikasi lapangan biller untuk pengantaran surat, eviden foto, peta titik TO, dan jalur rute terdekat berbasis Google Spreadsheet.",
+  "name": "BUAS - Bukti Antar Surat",
+  "short_name": "BUAS",
+  "description": "Aplikasi lapangan biller untuk pengantaran surat, eviden foto, peta titik TO, dan jalur rute terdekat.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#0b3554",
-  "theme_color": "#0f4c75",
+  "background_color": "#f4f6f8",
+  "theme_color": "#005b7f",
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%230f4c75'/%3E%3Cpath d='M96 34c-25 0-46 20-46 46 0 34 46 78 46 78s46-44 46-78c0-26-21-46-46-46zm0 64a18 18 0 1 1 0-36 18 18 0 0 1 0 36z' fill='%2338bdf8'/%3E%3C/svg%3E",
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='44' fill='%23005b7f'/%3E%3Cpath d='M96 38c-24.3 0-44 19.7-44 44 0 33 44 72 44 72s44-39 44-72c0-24.3-19.7-44-44-44zm0 60a16 16 0 1 1 0-32 16 16 0 0 1 0 32z' fill='%23ffffff'/%3E%3C/svg%3E",
       "sizes": "192x192",
       "type": "image/svg+xml"
     }

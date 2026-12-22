@@ -1,4 +1,4 @@
-unit,idpel,nama,tarif,daya,alamat,lat,lng,foto_kwh,foto_bangunan,petugas_assigned
-ULP TANJUNG KARANG,531009990001,Ahmad Fauzi,R1,1300,"Jl. Teuku Umar No. 15, Kedaton",-5.39482,105.25845,,,biller1
-ULP TELUK BETUNG,531009990002,Dewi Lestari,R1M,900,"Jl. Laksamana Malahayati No. 20, Teluk Betung",-5.44845,105.26490,,,biller2
-ULP WAY HALIM,531009990003,Bengkel Maju Terus,B1,2200,"Jl. Sultan Agung No. 41, Way Halim",-5.38625,105.27690,,,
+unit,idpel,nama,tarif,daya,alamat,lat,lng,foto_kwh,foto_bangunan,jam_nyala,pemakaian_kwh,petugas_assigned
+ULP TANJUNG KARANG,531009990001,Ahmad Fauzi,R1,1300,"Jl. Teuku Umar No. 15, Kedaton",-5.39482,105.25845,,,142.5,185,biller1
+ULP TELUK BETUNG,531009990002,Dewi Lestari,R1M,900,"Jl. Laksamana Malahayati No. 20, Teluk Betung",-5.44845,105.26490,,,96.0,86,biller2
+ULP WAY HALIM,531009990003,Bengkel Maju Terus,B1,2200,"Jl. Sultan Agung No. 41, Way Halim",-5.38625,105.27690,,,210.4,463,
