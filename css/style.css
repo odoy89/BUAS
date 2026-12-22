@@ -91,6 +91,8 @@ code, .mono {
 .btn-warn-outline:hover { background: #fef3c7; }
 .btn-dark { background: #111827; color: #fff; }
 .btn-dark:hover { background: #1f2937; }
+.btn-danger-outline { background: var(--red-soft); color: var(--red); border: 1px solid #fecaca; }
+.btn-danger-outline:hover { background: #fee2e2; }
 
 .form-stack { display: flex; flex-direction: column; gap: 13px; }
 .field { display: flex; flex-direction: column; gap: 5px; }

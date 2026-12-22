@@ -125,6 +125,12 @@ window.AppApi = (function () {
       const cust = db.customers.find((c) => c.idpel === payload.idpel);
       if (!cust) return { ok: false, error: 'IDPEL tidak ditemukan.' };
 
+      const prevReps = db.reports.filter((r) => r.idpel === cust.idpel);
+      const lastRep = prevReps.length ? prevReps[prevReps.length - 1] : null;
+      if (sess.user.role !== 'admin' && cust.status === 'SUDAH' && lastRep && lastRep.petugas_username !== sess.user.username) {
+        return { ok: false, code: 'FORBIDDEN', error: 'TO ini sudah diinput oleh petugas lain. Anda hanya dapat mengedit data milik Anda sendiri.' };
+      }
+
       const nowStr = window.AppUtils.formatNowIndo();
       const idLap = 'LAP-' + Date.now() + '-' + cust.idpel.slice(-4);
       const gpsPel = `${cust.lat},${cust.lng}`;
@@ -218,6 +224,23 @@ window.AppApi = (function () {
       });
       saveDemoDb(db);
       return { ok: true, added, updated, skipped };
+    }
+
+    if (action === 'deleteEviden') {
+      const idx = db.reports.findIndex((r) => payload.id_laporan ? r.id_laporan === payload.id_laporan : r.idpel === payload.idpel);
+      if (idx === -1) return { ok: false, error: 'Data eviden tidak ditemukan.' };
+      const target = db.reports[idx];
+      if (sess.user.role !== 'admin' && target.petugas_username !== sess.user.username) {
+        return { ok: false, code: 'FORBIDDEN', error: 'Anda hanya boleh menghapus data eviden milik Anda sendiri.' };
+      }
+      db.reports.splice(idx, 1);
+      const stillHas = db.reports.some((r) => r.idpel === target.idpel);
+      if (!stillHas) {
+        const cust = db.customers.find((c) => c.idpel === target.idpel);
+        if (cust) { cust.status = 'BELUM'; cust.updated_at = ''; }
+      }
+      saveDemoDb(db);
+      return { ok: true, idpel: target.idpel, message: 'Eviden berhasil dihapus.' };
     }
 
     if (action === 'resetCustomerStatus') {

@@ -212,6 +212,8 @@ function doPost(e) {
         return jsonResponse_(handleGetCustomers_(session));
       case 'submitEviden':
         return jsonResponse_(handleSubmitEviden_(session, body));
+      case 'deleteEviden':
+        return jsonResponse_(handleDeleteEviden_(session, body));
       case 'getReports':
         return jsonResponse_(handleGetReports_(session));
       case 'importCustomers':
@@ -484,13 +486,25 @@ function handleSubmitEviden_(session, body) {
       return { ok: false, error: 'IDPEL ' + idpel + ' tidak ditemukan di DATA_PELANGGAN.' };
     }
 
-    // Hitung sudah berapa kali IDPEL ini pernah diinput (tanpa menghapus riwayat lama!)
+    // Hitung riwayat & cek kepemilikan: jika status sudah SUDAH dan dikerjakan biller lain, tolak edit oleh biller!
     var prevCount = 0;
+    var lastOfficer = '';
     if (shLap.getLastRow() > 1) {
       var lapRows = shLap.getDataRange().getValues();
       for (var r = 1; r < lapRows.length; r++) {
-        if (String(cell_(lapRows[r], lm.idpel) || '').trim() === idpel) prevCount++;
+        if (String(cell_(lapRows[r], lm.idpel) || '').trim() === idpel) {
+          prevCount++;
+          lastOfficer = String(cell_(lapRows[r], lm.petugas_username) || '').trim().toLowerCase();
+        }
       }
+    }
+    var currentCustStatus = String(cell_(pelRows[foundRowIdx - 1], pm.status) || '').trim().toUpperCase();
+    if (session.role !== 'admin' && currentCustStatus === 'SUDAH' && lastOfficer && lastOfficer !== session.username) {
+      return {
+        ok: false,
+        code: 'FORBIDDEN',
+        error: 'TO ini sudah diinput oleh petugas lain (' + lastOfficer + '). Anda hanya dapat mengedit data input milik Anda sendiri.'
+      };
     }
     var kunjunganKe = prevCount + 1;
 
@@ -559,6 +573,82 @@ function handleSubmitEviden_(session, body) {
     }
 
     return { ok: true, message: 'Eviden kunjungan #' + kunjunganKe + ' berhasil disimpan!', idpel: idpel, eviden: resultEviden };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * HAK AKSES HAPUS EVIDEN:
+ * - Biller HANYA boleh menghapus data eviden yang diinput oleh dirinya sendiri.
+ * - Admin boleh menghapus laporan mana saja.
+ * - Master TO di DATA_PELANGGAN tidak pernah dihapus (status kembali ke BELUM jika tidak ada riwayat lain).
+ */
+function handleDeleteEviden_(session, body) {
+  var idLaporan = String(body.id_laporan || '').trim();
+  var idpel = String(body.idpel || '').trim();
+  if (!idLaporan && !idpel) return { ok: false, error: 'ID laporan atau IDPEL wajib ada.' };
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var shLap = ss.getSheetByName(SHEET_LAPORAN);
+    var shPel = ss.getSheetByName(SHEET_PELANGGAN);
+    if (!shLap || shLap.getLastRow() <= 1) return { ok: false, error: 'Data laporan tidak ditemukan.' };
+
+    var lm = getHeaderMap_(shLap);
+    var rows = shLap.getDataRange().getValues();
+    var targetRowIdx = -1;
+    var targetIdpel = idpel;
+
+    // Cari dari baris paling baru ke atas
+    for (var i = rows.length - 1; i >= 1; i--) {
+      var rowLapId = String(cell_(rows[i], lm.id_laporan) || '').trim();
+      var rowIdpel = String(cell_(rows[i], lm.idpel) || '').trim();
+      var match = idLaporan ? (rowLapId === idLaporan) : (rowIdpel === idpel);
+      if (match) {
+        var owner = String(cell_(rows[i], lm.petugas_username) || '').trim().toLowerCase();
+        if (session.role !== 'admin' && owner !== session.username) {
+          return {
+            ok: false,
+            code: 'FORBIDDEN',
+            error: 'Ditolak: Anda hanya bisa menghapus data eviden milik Anda sendiri.'
+          };
+        }
+        targetRowIdx = i + 1;
+        targetIdpel = rowIdpel;
+        break;
+      }
+    }
+
+    if (targetRowIdx === -1) return { ok: false, error: 'Data eviden tidak ditemukan.' };
+
+    shLap.deleteRow(targetRowIdx);
+
+    // Cek apakah masih ada laporan lain tersisa untuk IDPEL ini
+    var remaining = 0;
+    if (shLap.getLastRow() > 1) {
+      var afterRows = shLap.getDataRange().getValues();
+      for (var r = 1; r < afterRows.length; r++) {
+        if (String(cell_(afterRows[r], lm.idpel) || '').trim() === targetIdpel) remaining++;
+      }
+    }
+
+    // Jika sudah tidak ada eviden tersisa, kembalikan status TO ke BELUM
+    if (remaining === 0 && shPel && shPel.getLastRow() > 1) {
+      var pm = getHeaderMap_(shPel);
+      var pelRows = shPel.getDataRange().getValues();
+      for (var p = 1; p < pelRows.length; p++) {
+        if (String(cell_(pelRows[p], pm.idpel) || '').trim() === targetIdpel) {
+          if (pm.status >= 0) shPel.getRange(p + 1, pm.status + 1).setValue('BELUM');
+          if (pm.updated_at >= 0) shPel.getRange(p + 1, pm.updated_at + 1).setValue('');
+          break;
+        }
+      }
+    }
+
+    return { ok: true, idpel: targetIdpel, message: 'Data eviden berhasil dihapus.' };
   } finally {
     lock.releaseLock();
   }

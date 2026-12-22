@@ -386,6 +386,11 @@
         resetCustomerToBelum(state.selectedCustomer.idpel, state.selectedCustomer.nama);
       }
     });
+    $('btn-delete-my-eviden').addEventListener('click', () => {
+      if (state.selectedCustomer && state.selectedCustomer.eviden) {
+        deleteMyEviden(state.selectedCustomer.eviden.id_laporan, state.selectedCustomer.idpel, state.selectedCustomer.nama);
+      }
+    });
 
     // Sinkronkan radio 1-tap status penyerahan dengan select form
     document.querySelectorAll('input[name="status_serah_radio"]').forEach((radio) => {
@@ -872,19 +877,29 @@
         $('rec-admin-gps-box').classList.add('hidden');
       }
 
-      // Jika status ULANG -> langsung buka form input agar biller bisa kirim data baru tanpa menimpa data lama!
+      // Hak akses: Biller HANYA boleh edit/hapus data eviden milik dirinya sendiri; Admin boleh verifikasi & semua aksi
+      const isOwnEviden = String(cust.eviden.petugas_username || '').toLowerCase() === String(state.session.user.username || '').toLowerCase();
+      const canModify = isAdmin || isOwnEviden;
+
       if (isUlang) {
         $('eviden-form').classList.remove('hidden');
         $('btn-show-reinput').classList.add('hidden');
+        $('btn-delete-my-eviden').classList.add('hidden');
         $('btn-admin-reset-belum').classList.add('hidden');
+        $('rec-readonly-note').classList.add('hidden');
       } else {
         $('eviden-form').classList.add('hidden');
-        $('btn-show-reinput').classList.remove('hidden');
+        $('btn-show-reinput').classList.toggle('hidden', !canModify);
+        $('btn-delete-my-eviden').classList.toggle('hidden', !canModify);
+        $('btn-delete-my-eviden').textContent = isAdmin && !isOwnEviden ? 'Hapus Eviden' : 'Hapus Inputan Saya';
         $('btn-admin-reset-belum').classList.toggle('hidden', !isAdmin);
+        $('rec-readonly-note').classList.toggle('hidden', canModify);
       }
     } else {
       $('recorded-eviden-box').classList.add('hidden');
       $('btn-admin-reset-belum').classList.add('hidden');
+      $('btn-delete-my-eviden').classList.add('hidden');
+      $('rec-readonly-note').classList.add('hidden');
       $('eviden-form').classList.remove('hidden');
     }
 
@@ -1378,6 +1393,22 @@
     } finally {
       btn.disabled = false;
       btn.textContent = 'Upload CSV ke Database';
+    }
+  }
+
+  async function deleteMyEviden(idLaporan, idpel, nama) {
+    if (!confirm(`Hapus data eviden terakhir milik Anda untuk "${nama || idpel}" (${idpel})?`)) return;
+    try {
+      const res = await AppApi.request('deleteEviden', { id_laporan: idLaporan, idpel });
+      if (!res.ok) {
+        AppUtils.showToast(res.error || 'Gagal menghapus eviden.', 'error');
+        return;
+      }
+      AppUtils.showToast('Data eviden berhasil dihapus.', 'success');
+      closeCustomerModal();
+      await loadAllData(false);
+    } catch (err) {
+      AppUtils.showToast(err.message, 'error');
     }
   }
 
