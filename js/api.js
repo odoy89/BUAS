@@ -194,21 +194,46 @@ window.AppApi = (function () {
     if (action === 'importCustomers') {
       if (sess.user.role !== 'admin') return { ok: false, error: 'Khusus Administrator.' };
       let added = 0;
+      let updated = 0;
       let skipped = 0;
       (payload.customers || []).forEach((c) => {
-        if (!c.idpel || db.customers.some((x) => x.idpel === c.idpel)) {
-          skipped++;
+        if (!c.idpel) { skipped++; return; }
+        const existing = db.customers.find((x) => x.idpel === c.idpel);
+        if (existing) {
+          if (payload.reset_duplicate) {
+            existing.status = 'BELUM';
+            existing.updated_at = '';
+            updated++;
+          } else {
+            skipped++;
+          }
           return;
         }
-        db.customers.push({
-          ...c,
-          status: 'BELUM',
-          updated_at: ''
-        });
+        db.customers.push({ ...c, status: 'BELUM', updated_at: '' });
         added++;
       });
       saveDemoDb(db);
-      return { ok: true, added, skipped };
+      return { ok: true, added, updated, skipped };
+    }
+
+    if (action === 'resetCustomerStatus') {
+      if (sess.user.role !== 'admin') return { ok: false, error: 'Khusus Administrator.' };
+      const c = db.customers.find((x) => x.idpel === payload.idpel);
+      if (!c) return { ok: false, error: 'IDPEL tidak ditemukan.' };
+      c.status = payload.status || 'BELUM';
+      c.updated_at = '';
+      saveDemoDb(db);
+      return { ok: true, idpel: c.idpel, status: c.status };
+    }
+
+    if (action === 'uploadMasterPhoto') {
+      if (sess.user.role !== 'admin') return { ok: false, error: 'Khusus Administrator.' };
+      const c = db.customers.find((x) => x.idpel === payload.idpel);
+      if (!c) return { ok: false, error: 'IDPEL tidak ditemukan.' };
+      if (payload.kind === 'bangunan') c.foto_bangunan = payload.photo_base64;
+      else c.foto_kwh = payload.photo_base64;
+      saveDemoDb(db);
+      return { ok: true, idpel: c.idpel, kind: payload.kind, url: payload.photo_base64 };
     }
 
     if (action === 'createUser') {

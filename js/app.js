@@ -14,6 +14,10 @@
     filterUnit: 'ALL',
     searchQuery: '',
     sortNearest: false,
+    custPage: 1,
+    custPageSize: 25,
+    repPage: 1,
+    repPageSize: 25,
     userLocation: null, // { lat, lng, accuracy }
     activeRoute: [],    // ordered pending customers
     routeIndexMap: {},  // { idpel: 1, 2, ... }
@@ -23,7 +27,8 @@
       rumah: null
     },
     hiddenCaptureGps: null,
-    parsedCsvItems: []
+    parsedCsvItems: [],
+    selectedMasterPhotoFiles: []
   };
 
   // ==================== INISIALISASI ====================
@@ -285,6 +290,7 @@
     // List & Map Unit filters (sinkron antara Peta & Dashboard TO)
     const onUnitChange = (val) => {
       state.filterUnit = val;
+      state.custPage = 1;
       $('map-filter-unit').value = val;
       $('list-filter-unit').value = val;
       updateDashboardStats();
@@ -301,6 +307,7 @@
     // List filters & search
     $('search-input').addEventListener('input', (e) => {
       state.searchQuery = e.target.value.trim().toLowerCase();
+      state.custPage = 1;
       renderCustomerList();
     });
     document.querySelectorAll('.filter-chips .chip[data-filter]').forEach((chip) => {
@@ -308,16 +315,54 @@
         document.querySelectorAll('.filter-chips .chip[data-filter]').forEach((c) => c.classList.remove('active'));
         chip.classList.add('active');
         state.filterStatus = chip.dataset.filter;
+        state.custPage = 1;
         renderCustomerList();
       });
     });
     $('btn-sort-nearest').addEventListener('click', async () => {
       state.sortNearest = !state.sortNearest;
+      state.custPage = 1;
       $('btn-sort-nearest').classList.toggle('active', state.sortNearest);
       if (state.sortNearest && !state.userLocation) {
         await refreshUserLocation(false);
       }
       renderCustomerList();
+    });
+
+    // Pagination Daftar TO (25 / 50 / 100)
+    $('pg-cust-size').addEventListener('change', (e) => {
+      state.custPageSize = Number(e.target.value) || 25;
+      state.custPage = 1;
+      renderCustomerList();
+    });
+    $('pg-cust-prev').addEventListener('click', () => {
+      if (state.custPage > 1) {
+        state.custPage--;
+        renderCustomerList();
+        $('view-list').scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    });
+    $('pg-cust-next').addEventListener('click', () => {
+      state.custPage++;
+      renderCustomerList();
+      $('view-list').scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    // Pagination Laporan Admin (25 / 50 / 100)
+    $('pg-rep-size').addEventListener('change', (e) => {
+      state.repPageSize = Number(e.target.value) || 25;
+      state.repPage = 1;
+      renderAdminReportsList();
+    });
+    $('pg-rep-prev').addEventListener('click', () => {
+      if (state.repPage > 1) {
+        state.repPage--;
+        renderAdminReportsList();
+      }
+    });
+    $('pg-rep-next').addEventListener('click', () => {
+      state.repPage++;
+      renderAdminReportsList();
     });
 
     // Customer Modal events
@@ -335,6 +380,11 @@
     $('btn-show-reinput').addEventListener('click', () => {
       $('eviden-form').classList.remove('hidden');
       $('btn-show-reinput').classList.add('hidden');
+    });
+    $('btn-admin-reset-belum').addEventListener('click', () => {
+      if (state.selectedCustomer) {
+        resetCustomerToBelum(state.selectedCustomer.idpel, state.selectedCustomer.nama);
+      }
     });
 
     // Sinkronkan radio 1-tap status penyerahan dengan select form
@@ -371,25 +421,28 @@
       AppUtils.exportReportsToCsv(state.reports);
       AppUtils.showToast('File laporan Excel (CSV) berhasil diunduh.', 'success');
     });
-    $('admin-filter-unit').addEventListener('change', renderAdminReportsList);
-    $('admin-filter-officer').addEventListener('change', renderAdminReportsList);
-    $('admin-filter-distance').addEventListener('change', renderAdminReportsList);
+    $('admin-filter-unit').addEventListener('change', () => { state.repPage = 1; renderAdminReportsList(); });
+    $('admin-filter-officer').addEventListener('change', () => { state.repPage = 1; renderAdminReportsList(); });
+    $('admin-filter-distance').addEventListener('change', () => { state.repPage = 1; renderAdminReportsList(); });
 
-    // Modal Import TO (Admin)
+    // Modal Import TO & Upload Foto Master (Admin)
     $('btn-open-import').addEventListener('click', () => $('import-modal').classList.remove('hidden'));
     $('btn-close-import').addEventListener('click', () => $('import-modal').classList.add('hidden'));
     document.querySelectorAll('[data-imp-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('[data-imp-tab]').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
-        const isCsv = btn.dataset.impTab === 'csv';
-        $('single-to-form').classList.toggle('hidden', isCsv);
-        $('csv-import-pane').classList.toggle('hidden', !isCsv);
+        const tab = btn.dataset.impTab;
+        $('single-to-form').classList.toggle('hidden', tab !== 'single');
+        $('csv-import-pane').classList.toggle('hidden', tab !== 'csv');
+        $('photos-import-pane').classList.toggle('hidden', tab !== 'photos');
       });
     });
     $('single-to-form').addEventListener('submit', handleSingleToSubmit);
     $('input-csv-file').addEventListener('change', handleCsvFileSelect);
     $('btn-run-csv-import').addEventListener('click', handleCsvImportSubmit);
+    $('input-master-photos').addEventListener('change', handleMasterPhotosSelect);
+    $('btn-run-master-photos').addEventListener('click', handleMasterPhotosUpload);
 
     // Modal Tambah User (Admin)
     $('btn-open-user-modal').addEventListener('click', () => $('user-modal').classList.remove('hidden'));
@@ -522,10 +575,32 @@
 
     if (!enriched.length) {
       container.innerHTML = `<div class="empty-state">Tidak ada data pelanggan yang sesuai filter.</div>`;
+      $('customer-pagination').classList.add('hidden');
       return;
     }
 
-    container.innerHTML = enriched
+    // Pagination 25 / 50 / 100
+    const totalItems = enriched.length;
+    const totalPages = Math.max(1, Math.ceil(totalItems / state.custPageSize));
+    if (state.custPage > totalPages) state.custPage = totalPages;
+    const startIdx = (state.custPage - 1) * state.custPageSize;
+    const pageSlice = enriched.slice(startIdx, startIdx + state.custPageSize);
+
+    const pgBar = $('customer-pagination');
+    pgBar.classList.toggle('hidden', totalItems <= 10);
+    $('pg-cust-info').textContent = `Menampilkan ${startIdx + 1}–${Math.min(startIdx + state.custPageSize, totalItems)} dari ${totalItems} TO`;
+    $('pg-cust-page').textContent = `${state.custPage} / ${totalPages}`;
+    $('pg-cust-prev').disabled = state.custPage <= 1;
+    $('pg-cust-next').disabled = state.custPage >= totalPages;
+
+    const thumbItem = (url, label, extraCls = '') => {
+      if (url) {
+        return `<div class="mini-thumb ${extraCls}"><img src="${AppUtils.escapeHtml(url)}" class="zoomable-img" loading="lazy" alt="${AppUtils.escapeHtml(label)}" /><span>${AppUtils.escapeHtml(label)}</span></div>`;
+      }
+      return `<div class="mini-thumb ${extraCls}"><div class="thumb-empty">Belum ada</div><span>${AppUtils.escapeHtml(label)}</span></div>`;
+    };
+
+    container.innerHTML = pageSlice
       .map((c) => {
         const isDone = c.status === 'SUDAH';
         const distBadge = c._dist != null ? `<span class="meta-tag dist">${AppUtils.formatDistance(c._dist)}</span>` : '';
@@ -538,6 +613,17 @@
         const kwhTag = c.pemakaian_kwh !== '' && c.pemakaian_kwh != null
           ? `<span class="meta-tag">${AppUtils.escapeHtml(c.pemakaian_kwh)} kWh</span>`
           : '';
+
+        // Strip thumbnail foto: Foto kWh, Foto Bangunan, + jika SUDAH tampilkan Foto Bukti Antar & Foto Rumah
+        let thumbsHtml =
+          thumbItem(c.foto_kwh, 'Foto kWh') +
+          thumbItem(c.foto_bangunan, 'Foto Bangunan');
+        if (isDone && c.eviden) {
+          thumbsHtml +=
+            thumbItem(c.eviden.foto_eviden_url, 'Bukti Antar', 'is-eviden') +
+            thumbItem(c.eviden.foto_rumah_url, 'Foto Rumah', 'is-eviden');
+        }
+
         return `
           <div class="cust-card ${isDone ? 'is-done' : ''}" data-open-idpel="${AppUtils.escapeHtml(c.idpel)}">
             <div class="cust-card-top">
@@ -557,13 +643,16 @@
               ${distBadge}
               ${c.eviden ? `<span class="meta-tag">${AppUtils.escapeHtml(c.eviden.status_serah)}</span>` : ''}
             </div>
+            <div class="card-thumb-strip">${thumbsHtml}</div>
           </div>
         `;
       })
       .join('');
 
     container.querySelectorAll('[data-open-idpel]').forEach((card) => {
-      card.addEventListener('click', () => {
+      card.addEventListener('click', (e) => {
+        // Jika klik langsung pada gambar thumbnail, biarkan lightbox zoom terbuka tanpa buka modal
+        if (e.target && e.target.classList && e.target.classList.contains('zoomable-img')) return;
         const cust = state.customers.find((x) => x.idpel === card.dataset.openIdpel);
         if (cust) openCustomerModal(cust);
       });
@@ -773,11 +862,13 @@
         $('rec-admin-gps-box').classList.add('hidden');
       }
 
-      // Sembunyikan form dulu agar rapi; biller bisa klik "Input Ulang" jika perlu revisi
+      // Sembunyikan form dulu agar rapi; biller bisa klik "Input Ulang" & Admin bisa "Ubah ke BELUM (Antar Ulang)"
       $('eviden-form').classList.add('hidden');
       $('btn-show-reinput').classList.remove('hidden');
+      $('btn-admin-reset-belum').classList.toggle('hidden', !isAdmin);
     } else {
       $('recorded-eviden-box').classList.add('hidden');
+      $('btn-admin-reset-belum').classList.add('hidden');
       $('eviden-form').classList.remove('hidden');
     }
 
@@ -955,7 +1046,59 @@
   function renderAdminView() {
     if (!state.session || state.session.user.role !== 'admin') return;
 
-    // 0. Rekap Per Unit (Dinamis sesuai Master TO)
+    // 0A. Peringkat Petugas (Biller paling banyak mengerjakan TO)
+    const lbMap = {};
+    state.customers.forEach((c) => {
+      const assigned = c.petugas_assigned || '';
+      if (assigned) {
+        if (!lbMap[assigned]) lbMap[assigned] = { username: assigned, nama: assigned, assignedTotal: 0, doneCount: 0 };
+        lbMap[assigned].assignedTotal++;
+      }
+      if (c.status === 'SUDAH' && c.eviden && c.eviden.petugas_username) {
+        const u = c.eviden.petugas_username;
+        if (!lbMap[u]) lbMap[u] = { username: u, nama: c.eviden.petugas_nama || u, assignedTotal: 0, doneCount: 0 };
+        lbMap[u].nama = c.eviden.petugas_nama || lbMap[u].nama;
+        lbMap[u].doneCount++;
+      }
+    });
+    // Hitung juga dari laporan historis jika ada petugas yang sudah input
+    state.reports.forEach((r) => {
+      const u = r.petugas_username;
+      if (!u) return;
+      if (!lbMap[u]) lbMap[u] = { username: u, nama: r.petugas_nama || u, assignedTotal: 0, doneCount: 0 };
+      lbMap[u].nama = r.petugas_nama || lbMap[u].nama;
+    });
+
+    const leaderboard = Object.values(lbMap).sort((a, b) => {
+      if (b.doneCount !== a.doneCount) return b.doneCount - a.doneCount;
+      return b.assignedTotal - a.assignedTotal;
+    });
+
+    $('admin-leaderboard').innerHTML = leaderboard.length
+      ? leaderboard
+          .map((item, idx) => {
+            const rank = idx + 1;
+            const rankCls = rank <= 3 ? `rank-${rank}` : '';
+            const sisa = Math.max(0, item.assignedTotal - item.doneCount);
+            const pct = item.assignedTotal > 0 ? Math.round((item.doneCount / item.assignedTotal) * 100) : (item.doneCount > 0 ? 100 : 0);
+            return `
+              <div class="lb-row">
+                <div class="lb-rank ${rankCls}">#${rank}</div>
+                <div class="lb-info">
+                  <strong>${AppUtils.escapeHtml(item.nama)} <span class="muted-text">(${AppUtils.escapeHtml(item.username)})</span></strong>
+                  <span>Target tugas: ${item.assignedTotal} TO • Sisa: ${sisa} TO • Progres ${pct}%</span>
+                </div>
+                <div class="lb-score">
+                  <b>${item.doneCount}</b>
+                  <small>TO Selesai</small>
+                </div>
+              </div>
+            `;
+          })
+          .join('')
+      : '<div class="muted-text">Belum ada aktivitas petugas.</div>';
+
+    // 0B. Rekap Per Unit (Dinamis sesuai Master TO)
     const byUnit = {};
     state.customers.forEach((c) => {
       const key = c.unit || '(Tanpa Unit)';
@@ -1043,10 +1186,24 @@
 
     if (!filtered.length) {
       listEl.innerHTML = `<div class="empty-state">Belum ada laporan eviden yang cocok.</div>`;
+      $('report-pagination').classList.add('hidden');
       return;
     }
 
-    listEl.innerHTML = filtered
+    // Pagination Laporan Admin (25 / 50 / 100)
+    const totalRep = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(totalRep / state.repPageSize));
+    if (state.repPage > totalPages) state.repPage = totalPages;
+    const startIdx = (state.repPage - 1) * state.repPageSize;
+    const repSlice = filtered.slice(startIdx, startIdx + state.repPageSize);
+
+    $('report-pagination').classList.toggle('hidden', totalRep <= 10);
+    $('pg-rep-info').textContent = `Menampilkan ${startIdx + 1}–${Math.min(startIdx + state.repPageSize, totalRep)} dari ${totalRep} laporan`;
+    $('pg-rep-page').textContent = `${state.repPage} / ${totalPages}`;
+    $('pg-rep-prev').disabled = state.repPage <= 1;
+    $('pg-rep-next').disabled = state.repPage >= totalPages;
+
+    listEl.innerHTML = repSlice
       .map((r) => {
         const isWarn = r.jarak_dari_pelanggan_m != null && r.jarak_dari_pelanggan_m > warnLimit;
         const distBadge =
@@ -1097,17 +1254,27 @@
             <div class="ref-photos">
               <div class="ref-photo-box">
                 <div class="ref-photo-lbl">Foto Eviden Antar Surat</div>
-                <img src="${AppUtils.escapeHtml(r.foto_eviden_url)}" class="zoomable-img" alt="Eviden ${AppUtils.escapeHtml(r.idpel)}" />
+                <img src="${AppUtils.escapeHtml(r.foto_eviden_url)}" class="zoomable-img" loading="lazy" alt="Eviden ${AppUtils.escapeHtml(r.idpel)}" />
               </div>
               <div class="ref-photo-box">
                 <div class="ref-photo-lbl">Foto Rumah</div>
-                <img src="${AppUtils.escapeHtml(r.foto_rumah_url)}" class="zoomable-img" alt="Rumah ${AppUtils.escapeHtml(r.idpel)}" />
+                <img src="${AppUtils.escapeHtml(r.foto_rumah_url)}" class="zoomable-img" loading="lazy" alt="Rumah ${AppUtils.escapeHtml(r.idpel)}" />
               </div>
+            </div>
+
+            <div class="recorded-actions">
+              <button type="button" class="btn btn-warn-outline btn-sm" data-reset-idpel="${AppUtils.escapeHtml(r.idpel)}" data-reset-nama="${AppUtils.escapeHtml(r.nama)}">Ubah ke BELUM (Cek / Antar Ulang)</button>
             </div>
           </div>
         `;
       })
       .join('');
+
+    listEl.querySelectorAll('[data-reset-idpel]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        resetCustomerToBelum(btn.dataset.resetIdpel, btn.dataset.resetNama);
+      });
+    });
   }
 
   // ==================== ADMIN: IMPORT TO & TAMBAH USER ====================
@@ -1163,15 +1330,22 @@
   async function handleCsvImportSubmit() {
     if (!state.parsedCsvItems.length) return;
     const btn = $('btn-run-csv-import');
+    const resetDup = $('chk-reset-duplicate') ? $('chk-reset-duplicate').checked : false;
     btn.disabled = true;
     btn.textContent = 'Mengunggah...';
     try {
-      const res = await AppApi.request('importCustomers', { customers: state.parsedCsvItems });
+      const res = await AppApi.request('importCustomers', {
+        customers: state.parsedCsvItems,
+        reset_duplicate: resetDup
+      });
       if (!res.ok) {
         AppUtils.showToast(res.error || 'Import CSV gagal.', 'error');
         return;
       }
-      AppUtils.showToast(`Berhasil import ${res.added} TO (duplikat dilewati: ${res.skipped}).`, 'success', 4000);
+      const msg = resetDup
+        ? `Import selesai: ${res.added} baru, ${res.updated || 0} direset ke BELUM, ${res.skipped} dilewati.`
+        : `Import selesai: ${res.added} TO baru ditambahkan (duplikat ditolak: ${res.skipped}).`;
+      AppUtils.showToast(msg, 'success', 4500);
       state.parsedCsvItems = [];
       $('input-csv-file').value = '';
       $('csv-preview-info').textContent = '';
@@ -1182,6 +1356,82 @@
     } finally {
       btn.disabled = false;
       btn.textContent = 'Upload CSV ke Database';
+    }
+  }
+
+  async function resetCustomerToBelum(idpel, nama) {
+    if (!confirm(`Ubah status "${nama || idpel}" (${idpel}) menjadi BELUM agar bisa dicek / diantar ulang?`)) return;
+    try {
+      const res = await AppApi.request('resetCustomerStatus', { idpel, status: 'BELUM' });
+      if (!res.ok) {
+        AppUtils.showToast(res.error || 'Gagal mengubah status.', 'error');
+        return;
+      }
+      AppUtils.showToast(`Status ${idpel} diubah ke BELUM (siap antar ulang).`, 'success');
+      closeCustomerModal();
+      await loadAllData(false);
+    } catch (err) {
+      AppUtils.showToast(err.message, 'error');
+    }
+  }
+
+  function handleMasterPhotosSelect(e) {
+    const files = Array.from((e.target && e.target.files) || []);
+    const matched = files
+      .map((file) => {
+        const m = file.name.match(/(\d{10,15})/);
+        if (!m) return null;
+        const lower = file.name.toLowerCase();
+        const kind = (lower.includes('bangunan') || lower.includes('rumah') || lower.includes('bgn')) ? 'bangunan' : 'kwh';
+        return { file, idpel: m[1], kind };
+      })
+      .filter(Boolean);
+
+    state.selectedMasterPhotoFiles = matched;
+    $('master-photos-info').textContent = matched.length
+      ? `${matched.length} dari ${files.length} foto cocok format IDPEL siap diunggah ke Google Drive.`
+      : 'Tidak ada nama file yang mengandung IDPEL (10-15 digit). Contoh: 531001234501_kwh.jpg';
+    $('btn-run-master-photos').disabled = matched.length === 0;
+  }
+
+  async function handleMasterPhotosUpload() {
+    const items = state.selectedMasterPhotoFiles || [];
+    if (!items.length) return;
+    const btn = $('btn-run-master-photos');
+    btn.disabled = true;
+
+    let okCount = 0;
+    let failCount = 0;
+    const prevWm = window.APP_CONFIG.ENABLE_WATERMARK;
+    window.APP_CONFIG.ENABLE_WATERMARK = false;
+
+    try {
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        btn.textContent = `Mengunggah ${i + 1} / ${items.length}...`;
+        try {
+          const b64 = await AppUtils.compressAndWatermarkImage(it.file, {});
+          const res = await AppApi.request('uploadMasterPhoto', {
+            idpel: it.idpel,
+            kind: it.kind,
+            photo_base64: b64
+          });
+          if (res.ok) okCount++;
+          else failCount++;
+        } catch (_) {
+          failCount++;
+        }
+      }
+      AppUtils.showToast(`Upload foto master selesai: ${okCount} berhasil, ${failCount} gagal/IDPEL tidak ditemukan.`, okCount > 0 ? 'success' : 'warn', 4500);
+      state.selectedMasterPhotoFiles = [];
+      $('input-master-photos').value = '';
+      $('master-photos-info').textContent = '';
+      $('import-modal').classList.add('hidden');
+      await loadAllData(false);
+    } finally {
+      window.APP_CONFIG.ENABLE_WATERMARK = prevWm;
+      btn.disabled = false;
+      btn.textContent = 'Upload Foto Master ke Drive';
     }
   }
 

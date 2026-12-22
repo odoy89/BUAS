@@ -25,9 +25,10 @@ window.AppMap = (function () {
     }
 
     map = L.map(containerId, {
-      zoomControl: true,
+      zoomControl: false,
       attributionControl: false
-    }).setView([-6.9175, 107.6125], 15);
+    }).setView([-5.4175, 105.2583], 14);
+    L.control.zoom({ position: 'bottomleft' }).addTo(map);
 
     osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19
@@ -99,11 +100,16 @@ window.AppMap = (function () {
         zIndexOffset: isDone ? 10 : 100
       });
 
-      // Tooltip singkat saat hover desktop
-      const unitLine = c.unit ? `<small style="color:#005b7f;font-weight:700">${window.AppUtils.escapeHtml(c.unit)}</small><br>` : '';
-      const kwhInfo = c.pemakaian_kwh !== '' && c.pemakaian_kwh != null ? ` • ${window.AppUtils.escapeHtml(c.pemakaian_kwh)} kWh` : '';
+      // Tooltip lengkap saat hover: Unit, IDPEL, Nama, Tarif/Daya, Jam Nyala, kWh, Status
+      const unitLine = c.unit ? `<small style="color:#005b7f;font-weight:700">Unit ${window.AppUtils.escapeHtml(c.unit)}</small><br>` : '';
+      const tarifDaya = `${window.AppUtils.escapeHtml(c.tarif || '-')}/${window.AppUtils.escapeHtml(c.daya || 0)} VA`;
+      const jnTxt = c.jam_nyala !== '' && c.jam_nyala != null ? ` • JN ${window.AppUtils.escapeHtml(c.jam_nyala)}` : '';
+      const kwhTxt = c.pemakaian_kwh !== '' && c.pemakaian_kwh != null ? ` • ${window.AppUtils.escapeHtml(c.pemakaian_kwh)} kWh` : '';
+      const stColor = isDone ? '#059669' : '#dc2626';
       marker.bindTooltip(
-        `${unitLine}<strong>${window.AppUtils.escapeHtml(c.nama)}</strong><br>${window.AppUtils.escapeHtml(c.idpel)}${kwhInfo}`,
+        `${unitLine}<strong>${window.AppUtils.escapeHtml(c.nama)}</strong><br>` +
+        `<span style="font-family:monospace">${window.AppUtils.escapeHtml(c.idpel)}</span> • ${tarifDaya}${jnTxt}${kwhTxt}<br>` +
+        `<strong style="color:${stColor}">${isDone ? 'SUDAH DIISI' : 'BELUM DIISI'}</strong>`,
         { direction: 'top', offset: [0, -28] }
       );
 

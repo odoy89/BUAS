@@ -365,6 +365,15 @@ window.AppUtils = (function () {
     return out;
   }
 
+  function toClickableDriveUrl(url) {
+    if (!url) return '';
+    const m = String(url).match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    if (m && String(url).includes('drive.google.com/thumbnail')) {
+      return `https://drive.google.com/file/d/${m[1]}/view`;
+    }
+    return String(url);
+  }
+
   function exportReportsToCsv(reports) {
     const headers = [
       'ID Laporan',
@@ -385,6 +394,8 @@ window.AppUtils = (function () {
       'Maps Saat Input (Hidden)',
       'Akurasi GPS (m)',
       'Selisih Jarak (m)',
+      'Link Foto kWh',
+      'Link Foto Bangunan',
       'Link Foto Eviden Surat',
       'Link Foto Rumah'
     ];
@@ -408,8 +419,10 @@ window.AppUtils = (function () {
       r.gps_input_hidden,
       r.akurasi_gps_m,
       r.jarak_dari_pelanggan_m,
-      r.foto_eviden_url,
-      r.foto_rumah_url
+      toClickableDriveUrl(r.foto_kwh),
+      toClickableDriveUrl(r.foto_bangunan),
+      toClickableDriveUrl(r.foto_eviden_url),
+      toClickableDriveUrl(r.foto_rumah_url)
     ].map(esc).join(','));
 
     const csvContent = '\uFEFF' + [headers.map(esc).join(','), ...rows].join('\r\n');
@@ -417,7 +430,7 @@ window.AppUtils = (function () {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `Laporan_Eviden_Biller_${formatNowIndo().slice(0, 10)}.csv`;
+    a.download = `Laporan_Eviden_BUAS_${formatNowIndo().slice(0, 10)}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * BUAS (BUKTI ANTAR SURAT) - BACKEND GOOGLE APPS SCRIPT
+ * BUAS (APLIKASI BUKTI ANTAR SURAT) - BACKEND GOOGLE APPS SCRIPT
  * Database: Google Spreadsheet + Google Drive
  * ============================================================================
  * Kolom DATA_PELANGGAN (Master TO):
@@ -8,12 +8,14 @@
  * foto_kwh | foto_bangunan | jam_nyala | pemakaian_kwh |
  * petugas_assigned | status | updated_at
  *
- * CARA SETUP / RESET:
- * 1. Paste kode ini ke Kode.gs -> Simpan (Ctrl+S).
- * 2. Jalankan `setupSpreadsheet` (atau `resetAndSetupSpreadsheet` jika
- *    sebelumnya sudah ada sheet lama tanpa kolom jam_nyala & pemakaian_kwh).
- * 3. URL deployment /exec tetap sama (atau klik Terapkan -> Kelola deployment
- *    -> Edit -> Versi baru -> Terapkan).
+ * FUNGSI PENTING DI TOOLBAR APPS SCRIPT:
+ * - setupSpreadsheet()            -> Setup awal dari Spreadsheet kosong.
+ * - migrateAddColumns()           -> Tambahkan kolom jam_nyala & pemakaian_kwh
+ *                                    ke sheet lama TANPA menghapus data Anda!
+ * - syncMasterPhotosFromDrive()   -> Cocokkan otomatis file foto di folder Drive
+ *                                    `FOTO_MASTER_TO` (format: IDPEL_kwh.jpg /
+ *                                    IDPEL_bangunan.jpg) ke DATA_PELANGGAN!
+ * - resetAndSetupSpreadsheet()    -> Reset total sheet dari nol (hati-hati!).
  */
 
 var SHEET_USERS = 'USERS';
@@ -21,6 +23,7 @@ var SHEET_PELANGGAN = 'DATA_PELANGGAN';
 var SHEET_LAPORAN = 'LAPORAN_EVIDEN';
 var SHEET_SESSIONS = 'SESSIONS';
 var DRIVE_ROOT_FOLDER_NAME = 'EVIDEN_BILLER_PLN';
+var DRIVE_MASTER_PHOTO_FOLDER = 'FOTO_MASTER_TO';
 var SESSION_HOURS = 16;
 
 function setupSpreadsheet() {
@@ -29,55 +32,36 @@ function setupSpreadsheet() {
   // 1. Sheet USERS
   var shUsers = getOrCreateSheet_(ss, SHEET_USERS);
   if (shUsers.getLastRow() === 0) {
-    shUsers.appendRow([
-      'username',
-      'password_hash',
-      'nama_petugas',
-      'role',
-      'unit',
-      'aktif'
-    ]);
-    formatHeader_(shUsers, '#0b3b4e');
-
+    shUsers.appendRow(['username', 'password_hash', 'nama_petugas', 'role', 'unit', 'aktif']);
+    formatHeader_(shUsers, '#004764');
     shUsers.appendRow(['admin', hashPassword_('admin123'), 'Administrator', 'admin', 'ALL', 'YA']);
-    shUsers.appendRow(['biller1', hashPassword_('123456'), 'Asep Suryana', 'biller', 'ULP TANJUNG KARANG', 'YA']);
-    shUsers.appendRow(['biller2', hashPassword_('123456'), 'Budi Santoso', 'biller', 'ULP TELUK BETUNG', 'YA']);
+    shUsers.appendRow(['biller1', hashPassword_('123456'), 'Asep Suryana', 'biller', '17100', 'YA']);
+    shUsers.appendRow(['biller2', hashPassword_('123456'), 'Budi Santoso', 'biller', '17180', 'YA']);
   }
 
-  // 2. Sheet DATA_PELANGGAN (Master TO lengkap dengan Jam Nyala & Pemakaian kWh)
+  // 2. Sheet DATA_PELANGGAN (Master TO)
   var shPel = getOrCreateSheet_(ss, SHEET_PELANGGAN);
   if (shPel.getLastRow() === 0) {
     shPel.appendRow([
-      'unit',
-      'idpel',
-      'nama',
-      'tarif',
-      'daya',
-      'alamat',
-      'lat',
-      'lng',
-      'foto_kwh',
-      'foto_bangunan',
-      'jam_nyala',
-      'pemakaian_kwh',
-      'petugas_assigned',
-      'status',
-      'updated_at'
+      'unit', 'idpel', 'nama', 'tarif', 'daya', 'alamat',
+      'lat', 'lng', 'foto_kwh', 'foto_bangunan',
+      'jam_nyala', 'pemakaian_kwh',
+      'petugas_assigned', 'status', 'updated_at'
     ]);
-    formatHeader_(shPel, '#0b3b4e');
+    formatHeader_(shPel, '#004764');
 
     shPel.appendRow([
-      'ULP TANJUNG KARANG', '531001234501', 'H. Dedi Mulyadi', 'R1', 1300,
+      '17100', '531001234501', 'H. Dedi Mulyadi', 'R1', 1300,
       'Jl. Radin Intan No. 12, Tanjung Karang', -5.417520, 105.258310,
       '', '', 142.5, 185, 'biller1', 'BELUM', ''
     ]);
     shPel.appendRow([
-      'ULP TANJUNG KARANG', '531001234502', 'Siti Aminah', 'R1M', 900,
+      '17120', '531001234502', 'Siti Aminah', 'R1M', 900,
       'Jl. Kartini No. 45, Tanjung Karang', -5.414820, 105.255910,
       '', '', 98.2, 88, 'biller1', 'BELUM', ''
     ]);
     shPel.appendRow([
-      'ULP TELUK BETUNG', '531001234503', 'Toko Makmur Jaya', 'B1', 2200,
+      '17180', '531001234503', 'Toko Makmur Jaya', 'B1', 2200,
       'Jl. Ikan Hiu No. 88, Teluk Betung', -5.444230, 105.262420,
       '', '', 215.0, 473, 'biller2', 'BELUM', ''
     ]);
@@ -87,28 +71,12 @@ function setupSpreadsheet() {
   var shLap = getOrCreateSheet_(ss, SHEET_LAPORAN);
   if (shLap.getLastRow() === 0) {
     shLap.appendRow([
-      'id_laporan',
-      'waktu_input',
-      'unit',
-      'idpel',
-      'nama',
-      'tarif',
-      'daya',
-      'alamat',
-      'jam_nyala',
-      'pemakaian_kwh',
-      'petugas_username',
-      'petugas_nama',
-      'status_serah',
-      'keterangan',
-      'foto_eviden_url',
-      'foto_rumah_url',
-      'gps_pelanggan',
-      'gps_input_hidden',
-      'akurasi_gps_m',
-      'jarak_dari_pelanggan_m'
+      'id_laporan', 'waktu_input', 'unit', 'idpel', 'nama', 'tarif', 'daya', 'alamat',
+      'jam_nyala', 'pemakaian_kwh', 'petugas_username', 'petugas_nama',
+      'status_serah', 'keterangan', 'foto_eviden_url', 'foto_rumah_url',
+      'gps_pelanggan', 'gps_input_hidden', 'akurasi_gps_m', 'jarak_dari_pelanggan_m'
     ]);
-    formatHeader_(shLap, '#006b8f');
+    formatHeader_(shLap, '#005b7f');
   }
 
   // 4. Sheet SESSIONS
@@ -119,8 +87,88 @@ function setupSpreadsheet() {
     shSess.hideSheet();
   }
 
-  var folder = getOrCreateRootFolder_();
-  Logger.log('Setup selesai! Folder Drive: ' + folder.getUrl());
+  var root = getOrCreateRootFolder_();
+  var masterPhotoFolder = getOrCreateMasterPhotoFolder_();
+  Logger.log('Setup selesai! Folder Eviden: ' + root.getUrl() + ' | Folder Foto Master: ' + masterPhotoFolder.getUrl());
+}
+
+/**
+ * AMAN UNTUK DATA LAMA:
+ * Menambahkan kolom `jam_nyala` & `pemakaian_kwh` ke sheet DATA_PELANGGAN
+ * dan LAPORAN_EVIDEN yang sudah terisi data TANPA menghapus baris Anda.
+ */
+function migrateAddColumns() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  var shPel = ss.getSheetByName(SHEET_PELANGGAN);
+  if (shPel && shPel.getLastRow() >= 1) {
+    ensureColumnsByName_(shPel, ['jam_nyala', 'pemakaian_kwh'], '#004764');
+  }
+
+  var shLap = ss.getSheetByName(SHEET_LAPORAN);
+  if (shLap && shLap.getLastRow() >= 1) {
+    ensureColumnsByName_(shLap, ['jam_nyala', 'pemakaian_kwh'], '#005b7f');
+  }
+
+  var masterFolder = getOrCreateMasterPhotoFolder_();
+  Logger.log('Migrasi kolom selesai! Data lama tetap aman. Folder Foto Master: ' + masterFolder.getUrl());
+}
+
+/**
+ * SOLUSI FOTO ACMT TANPA LOGIN PETUGAS:
+ * Taruh file foto hasil download ACMT ke folder Drive `EVIDEN_BILLER_PLN / FOTO_MASTER_TO`
+ * dengan nama file mengandung IDPEL:
+ * - `531001234501_kwh.jpg` (atau `531001234501.jpg`) -> mengisi kolom foto_kwh
+ * - `531001234501_bangunan.jpg` (atau `531001234501_rumah.jpg`) -> mengisi kolom foto_bangunan
+ * Lalu jalankan fungsi ini sekali -> semua link foto otomatis terpasang ke DATA_PELANGGAN!
+ */
+function syncMasterPhotosFromDrive() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var shPel = ss.getSheetByName(SHEET_PELANGGAN);
+  if (!shPel || shPel.getLastRow() <= 1) {
+    Logger.log('DATA_PELANGGAN masih kosong.');
+    return;
+  }
+
+  var folder = getOrCreateMasterPhotoFolder_();
+  var files = folder.getFiles();
+  var kwhMap = {};
+  var bgnMap = {};
+
+  while (files.hasNext()) {
+    var f = files.next();
+    var name = f.getName();
+    var match = name.match(/(\d{10,15})/);
+    if (!match) continue;
+    var idpel = match[1];
+    f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    var url = 'https://drive.google.com/thumbnail?id=' + f.getId() + '&sz=w1000';
+    var lower = name.toLowerCase();
+    if (lower.indexOf('bangunan') !== -1 || lower.indexOf('rumah') !== -1 || lower.indexOf('bgn') !== -1) {
+      bgnMap[idpel] = url;
+    } else {
+      kwhMap[idpel] = url;
+    }
+  }
+
+  var hm = getHeaderMap_(shPel);
+  var rows = shPel.getDataRange().getValues();
+  var updated = 0;
+
+  for (var i = 1; i < rows.length; i++) {
+    var id = String(rows[i][hm.idpel] || '').trim();
+    if (!id) continue;
+    if (kwhMap[id] && hm.foto_kwh >= 0) {
+      shPel.getRange(i + 1, hm.foto_kwh + 1).setValue(kwhMap[id]);
+      updated++;
+    }
+    if (bgnMap[id] && hm.foto_bangunan >= 0) {
+      shPel.getRange(i + 1, hm.foto_bangunan + 1).setValue(bgnMap[id]);
+      updated++;
+    }
+  }
+
+  Logger.log('Sinkronisasi selesai! Total link foto master terpasang: ' + updated);
 }
 
 function resetAndSetupSpreadsheet() {
@@ -133,11 +181,6 @@ function resetAndSetupSpreadsheet() {
   setupSpreadsheet();
 }
 
-function generatePasswordHashDemo() {
-  var plain = 'passwordBaru123';
-  Logger.log('Hash untuk "' + plain + '": ' + hashPassword_(plain));
-}
-
 // ============================================================================
 // HTTP ENTRY POINTS
 // ============================================================================
@@ -147,7 +190,7 @@ function doGet(e) {
   if (action === 'ping') {
     return jsonResponse_({
       ok: true,
-      service: 'BUAS API (Google Sheets + Unit + Jam Nyala + kWh)',
+      service: 'BUAS API v2.2 (Header Dinamis + Reset TO + Foto Master)',
       timestamp: new Date().toISOString()
     });
   }
@@ -180,6 +223,10 @@ function doPost(e) {
         return jsonResponse_(handleGetReports_(session));
       case 'importCustomers':
         return jsonResponse_(handleImportCustomers_(session, body));
+      case 'resetCustomerStatus':
+        return jsonResponse_(handleResetCustomerStatus_(session, body));
+      case 'uploadMasterPhoto':
+        return jsonResponse_(handleUploadMasterPhoto_(session, body));
       case 'createUser':
         return jsonResponse_(handleCreateUser_(session, body));
       case 'getUsers':
@@ -196,22 +243,17 @@ function doPost(e) {
 }
 
 // ============================================================================
-// HANDLERS
+// HANDLERS (MEMBACA KOLOM DINAMIS BERDASARKAN NAMA HEADER!)
 // ============================================================================
 
 function handleLogin_(body) {
   var username = String(body.username || '').trim().toLowerCase();
   var password = String(body.password || '');
-
-  if (!username || !password) {
-    return { ok: false, error: 'Username dan password wajib diisi.' };
-  }
+  if (!username || !password) return { ok: false, error: 'Username dan password wajib diisi.' };
 
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var shUsers = ss.getSheetByName(SHEET_USERS);
-  if (!shUsers) {
-    return { ok: false, error: 'Sheet USERS belum ada. Jalankan setupSpreadsheet() terlebih dahulu.' };
-  }
+  if (!shUsers) return { ok: false, error: 'Sheet USERS belum ada. Jalankan setupSpreadsheet() terlebih dahulu.' };
 
   var data = shUsers.getDataRange().getValues();
   var hashedInput = hashPassword_(password);
@@ -228,11 +270,8 @@ function handleLogin_(body) {
       if (rowAktif !== 'YA' && rowAktif !== 'TRUE' && rowAktif !== '1') {
         return { ok: false, error: 'Akun Anda dinonaktifkan. Hubungi Administrator.' };
       }
-
       var valid = (rowPass === hashedInput) || (rowPass === password);
-      if (!valid) {
-        return { ok: false, error: 'Password salah.' };
-      }
+      if (!valid) return { ok: false, error: 'Password salah.' };
 
       var token = Utilities.getUuid() + '-' + Utilities.getUuid().slice(0, 8);
       var expiresAt = new Date(Date.now() + SESSION_HOURS * 3600 * 1000).toISOString();
@@ -255,7 +294,6 @@ function handleLogin_(body) {
       };
     }
   }
-
   return { ok: false, error: 'Username tidak ditemukan.' };
 }
 
@@ -263,15 +301,12 @@ function handleLogout_(token) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var shSess = ss.getSheetByName(SHEET_SESSIONS);
   if (!shSess) return { ok: true };
-
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     var data = shSess.getDataRange().getValues();
     for (var i = data.length - 1; i >= 1; i--) {
-      if (String(data[i][0]) === String(token)) {
-        shSess.deleteRow(i + 1);
-      }
+      if (String(data[i][0]) === String(token)) shSess.deleteRow(i + 1);
     }
   } finally {
     lock.releaseLock();
@@ -283,46 +318,48 @@ function handleGetCustomers_(session) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var shPel = ss.getSheetByName(SHEET_PELANGGAN);
   var shLap = ss.getSheetByName(SHEET_LAPORAN);
-
   if (!shPel) return { ok: false, error: 'Sheet DATA_PELANGGAN tidak ditemukan.' };
 
   var reportMap = {};
   if (shLap && shLap.getLastRow() > 1) {
+    var lm = getHeaderMap_(shLap);
     var lapRows = shLap.getDataRange().getValues();
     for (var r = 1; r < lapRows.length; r++) {
-      var lIdpel = String(lapRows[r][3] || '').trim();
+      var lIdpel = String(cell_(lapRows[r], lm.idpel) || '').trim();
       if (!lIdpel) continue;
       var entry = {
-        id_laporan: String(lapRows[r][0] || ''),
-        waktu_input: formatDateCell_(lapRows[r][1]),
-        unit: String(lapRows[r][2] || '').trim(),
-        petugas_username: String(lapRows[r][10] || ''),
-        petugas_nama: String(lapRows[r][11] || ''),
-        status_serah: String(lapRows[r][12] || ''),
-        keterangan: String(lapRows[r][13] || ''),
-        foto_eviden_url: String(lapRows[r][14] || ''),
-        foto_rumah_url: String(lapRows[r][15] || '')
+        id_laporan: String(cell_(lapRows[r], lm.id_laporan) || ''),
+        waktu_input: formatDateCell_(cell_(lapRows[r], lm.waktu_input)),
+        unit: String(cell_(lapRows[r], lm.unit) || '').trim(),
+        petugas_username: String(cell_(lapRows[r], lm.petugas_username) || ''),
+        petugas_nama: String(cell_(lapRows[r], lm.petugas_nama) || ''),
+        status_serah: String(cell_(lapRows[r], lm.status_serah) || ''),
+        keterangan: String(cell_(lapRows[r], lm.keterangan) || ''),
+        foto_eviden_url: String(cell_(lapRows[r], lm.foto_eviden_url) || ''),
+        foto_rumah_url: String(cell_(lapRows[r], lm.foto_rumah_url) || '')
       };
       if (session.role === 'admin') {
-        entry.gps_input_hidden = String(lapRows[r][17] || '');
-        entry.akurasi_gps_m = Number(lapRows[r][18]) || null;
-        entry.jarak_dari_pelanggan_m = lapRows[r][19] !== '' ? Number(lapRows[r][19]) : null;
+        entry.gps_input_hidden = String(cell_(lapRows[r], lm.gps_input_hidden) || '');
+        entry.akurasi_gps_m = Number(cell_(lapRows[r], lm.akurasi_gps_m)) || null;
+        var jm = cell_(lapRows[r], lm.jarak_dari_pelanggan_m);
+        entry.jarak_dari_pelanggan_m = jm !== '' && jm !== null && jm !== undefined ? Number(jm) : null;
       }
       reportMap[lIdpel] = entry;
     }
   }
 
+  var pm = getHeaderMap_(shPel);
   var rows = shPel.getDataRange().getValues();
   var list = [];
   var unitSet = {};
   var sessUnitUpper = String(session.unit || '').trim().toUpperCase();
 
   for (var i = 1; i < rows.length; i++) {
-    var unit = String(rows[i][0] || '').trim();
-    var idpel = String(rows[i][1] || '').trim();
+    var unit = String(cell_(rows[i], pm.unit) || '').trim();
+    var idpel = String(cell_(rows[i], pm.idpel) || '').trim();
     if (!idpel) continue;
 
-    var assigned = String(rows[i][12] || '').trim().toLowerCase();
+    var assigned = String(cell_(rows[i], pm.petugas_assigned) || '').trim().toLowerCase();
 
     if (session.role !== 'admin') {
       if (sessUnitUpper && sessUnitUpper !== 'ALL' && unit && unit.toUpperCase() !== sessUnitUpper) {
@@ -335,27 +372,31 @@ function handleGetCustomers_(session) {
 
     if (unit) unitSet[unit] = true;
 
+    var statusRaw = String(cell_(rows[i], pm.status) || '').trim().toUpperCase();
+    // Jika admin mengubah status di Sheet menjadi BELUM (antar ulang), hormati status BELUM!
     var latestRep = reportMap[idpel] || null;
-    var statusRaw = String(rows[i][13] || '').trim().toUpperCase();
-    var isDone = (statusRaw === 'SUDAH') || (latestRep !== null);
+    var isDone = statusRaw === 'SUDAH' || (statusRaw === '' && latestRep !== null);
+    var jamNyala = cell_(rows[i], pm.jam_nyala);
+    var pemakaianKwh = cell_(rows[i], pm.pemakaian_kwh);
 
     list.push({
       unit: unit,
       idpel: idpel,
-      nama: String(rows[i][2] || ''),
-      tarif: String(rows[i][3] || ''),
-      daya: Number(rows[i][4]) || 0,
-      alamat: String(rows[i][5] || ''),
-      lat: parseCoord_(rows[i][6]),
-      lng: parseCoord_(rows[i][7]),
-      foto_kwh: String(rows[i][8] || ''),
-      foto_bangunan: String(rows[i][9] || ''),
-      jam_nyala: rows[i][10] !== '' && rows[i][10] !== null ? rows[i][10] : '',
-      pemakaian_kwh: rows[i][11] !== '' && rows[i][11] !== null ? rows[i][11] : '',
+      nama: String(cell_(rows[i], pm.nama) || ''),
+      tarif: String(cell_(rows[i], pm.tarif) || ''),
+      daya: Number(cell_(rows[i], pm.daya)) || 0,
+      alamat: String(cell_(rows[i], pm.alamat) || ''),
+      lat: parseCoord_(cell_(rows[i], pm.lat)),
+      lng: parseCoord_(cell_(rows[i], pm.lng)),
+      foto_kwh: String(cell_(rows[i], pm.foto_kwh) || ''),
+      foto_bangunan: String(cell_(rows[i], pm.foto_bangunan) || ''),
+      jam_nyala: jamNyala !== '' && jamNyala !== null && jamNyala !== undefined ? jamNyala : '',
+      pemakaian_kwh: pemakaianKwh !== '' && pemakaianKwh !== null && pemakaianKwh !== undefined ? pemakaianKwh : '',
       petugas_assigned: assigned,
       status: isDone ? 'SUDAH' : 'BELUM',
-      updated_at: formatDateCell_(rows[i][14]),
-      eviden: latestRep
+      updated_at: formatDateCell_(cell_(rows[i], pm.updated_at)),
+      eviden: isDone ? latestRep : null,
+      last_eviden: latestRep
     });
   }
 
@@ -384,8 +425,8 @@ function handleSubmitEviden_(session, body) {
   if (!fotoRumahBase64) return { ok: false, error: 'Foto rumah wajib diunggah.' };
 
   var stamp = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMdd_HHmmss');
-  var fotoEvidenUrl = saveBase64PhotoToDrive_(fotoEvidenBase64, idpel + '_EVIDEN_' + stamp + '.jpg');
-  var fotoRumahUrl = saveBase64PhotoToDrive_(fotoRumahBase64, idpel + '_RUMAH_' + stamp + '.jpg');
+  var fotoEvidenUrl = saveBase64PhotoToDrive_(fotoEvidenBase64, idpel + '_EVIDEN_' + stamp + '.jpg', false);
+  var fotoRumahUrl = saveBase64PhotoToDrive_(fotoRumahBase64, idpel + '_RUMAH_' + stamp + '.jpg', false);
 
   var lock = LockService.getScriptLock();
   try {
@@ -403,23 +444,28 @@ function handleSubmitEviden_(session, body) {
     var shPel = ss.getSheetByName(SHEET_PELANGGAN);
     var shLap = ss.getSheetByName(SHEET_LAPORAN);
 
+    // Pastikan kolom jam_nyala & pemakaian_kwh ada di LAPORAN_EVIDEN
+    ensureColumnsByName_(shLap, ['jam_nyala', 'pemakaian_kwh'], '#005b7f');
+
+    var pm = getHeaderMap_(shPel);
+    var lm = getHeaderMap_(shLap);
     var pelRows = shPel.getDataRange().getValues();
     var foundRowIdx = -1;
     var cust = null;
 
     for (var i = 1; i < pelRows.length; i++) {
-      if (String(pelRows[i][1] || '').trim() === idpel) {
+      if (String(cell_(pelRows[i], pm.idpel) || '').trim() === idpel) {
         foundRowIdx = i + 1;
         cust = {
-          unit: String(pelRows[i][0] || '').trim(),
-          nama: String(pelRows[i][2] || ''),
-          tarif: String(pelRows[i][3] || ''),
-          daya: Number(pelRows[i][4]) || 0,
-          alamat: String(pelRows[i][5] || ''),
-          lat: parseCoord_(pelRows[i][6]),
-          lng: parseCoord_(pelRows[i][7]),
-          jam_nyala: pelRows[i][10] !== '' && pelRows[i][10] !== null ? pelRows[i][10] : '',
-          pemakaian_kwh: pelRows[i][11] !== '' && pelRows[i][11] !== null ? pelRows[i][11] : ''
+          unit: String(cell_(pelRows[i], pm.unit) || '').trim(),
+          nama: String(cell_(pelRows[i], pm.nama) || ''),
+          tarif: String(cell_(pelRows[i], pm.tarif) || ''),
+          daya: Number(cell_(pelRows[i], pm.daya)) || 0,
+          alamat: String(cell_(pelRows[i], pm.alamat) || ''),
+          lat: parseCoord_(cell_(pelRows[i], pm.lat)),
+          lng: parseCoord_(cell_(pelRows[i], pm.lng)),
+          jam_nyala: cell_(pelRows[i], pm.jam_nyala),
+          pemakaian_kwh: cell_(pelRows[i], pm.pemakaian_kwh)
         };
         break;
       }
@@ -432,7 +478,6 @@ function handleSubmitEviden_(session, body) {
     var now = new Date();
     var waktuStr = Utilities.formatDate(now, 'Asia/Jakarta', 'yyyy-MM-dd HH:mm:ss');
     var idLaporan = 'LAP-' + Utilities.formatDate(now, 'Asia/Jakarta', 'yyyyMMdd-HHmmss') + '-' + idpel.slice(-4);
-
     var gpsPelStr = (cust.lat !== null && cust.lng !== null) ? (cust.lat + ',' + cust.lng) : '';
     var gpsHiddenStr = (inputLat !== null && inputLng !== null) ? (inputLat + ',' + inputLng) : '';
     var jarakM = '';
@@ -440,32 +485,38 @@ function handleSubmitEviden_(session, body) {
       jarakM = Math.round(haversineMeters_(cust.lat, cust.lng, inputLat, inputLng));
     }
 
-    shLap.appendRow([
-      idLaporan,
-      waktuStr,
-      cust.unit,
-      idpel,
-      cust.nama,
-      cust.tarif,
-      cust.daya,
-      cust.alamat,
-      cust.jam_nyala,
-      cust.pemakaian_kwh,
-      session.username,
-      session.nama,
-      statusSerah,
-      keterangan,
-      fotoEvidenUrl,
-      fotoRumahUrl,
-      gpsPelStr,
-      gpsHiddenStr,
-      akurasiM,
-      jarakM
-    ]);
+    var lapColsCount = shLap.getLastColumn();
+    var newRow = [];
+    for (var c = 0; c < lapColsCount; c++) newRow.push('');
+    var setCol = function (key, val) {
+      if (lm[key] !== undefined && lm[key] >= 0) newRow[lm[key]] = val;
+    };
 
-    // Update status (kolom 14) & updated_at (kolom 15)
-    shPel.getRange(foundRowIdx, 14).setValue('SUDAH');
-    shPel.getRange(foundRowIdx, 15).setValue(waktuStr);
+    setCol('id_laporan', idLaporan);
+    setCol('waktu_input', waktuStr);
+    setCol('unit', cust.unit);
+    setCol('idpel', idpel);
+    setCol('nama', cust.nama);
+    setCol('tarif', cust.tarif);
+    setCol('daya', cust.daya);
+    setCol('alamat', cust.alamat);
+    setCol('jam_nyala', cust.jam_nyala !== undefined && cust.jam_nyala !== null ? cust.jam_nyala : '');
+    setCol('pemakaian_kwh', cust.pemakaian_kwh !== undefined && cust.pemakaian_kwh !== null ? cust.pemakaian_kwh : '');
+    setCol('petugas_username', session.username);
+    setCol('petugas_nama', session.nama);
+    setCol('status_serah', statusSerah);
+    setCol('keterangan', keterangan);
+    setCol('foto_eviden_url', fotoEvidenUrl);
+    setCol('foto_rumah_url', fotoRumahUrl);
+    setCol('gps_pelanggan', gpsPelStr);
+    setCol('gps_input_hidden', gpsHiddenStr);
+    setCol('akurasi_gps_m', akurasiM);
+    setCol('jarak_dari_pelanggan_m', jarakM);
+
+    shLap.appendRow(newRow);
+
+    if (pm.status >= 0) shPel.getRange(foundRowIdx, pm.status + 1).setValue('SUDAH');
+    if (pm.updated_at >= 0) shPel.getRange(foundRowIdx, pm.updated_at + 1).setValue(waktuStr);
 
     var resultEviden = {
       id_laporan: idLaporan,
@@ -478,19 +529,81 @@ function handleSubmitEviden_(session, body) {
       foto_eviden_url: fotoEvidenUrl,
       foto_rumah_url: fotoRumahUrl
     };
-
     if (session.role === 'admin') {
       resultEviden.gps_input_hidden = gpsHiddenStr;
       resultEviden.akurasi_gps_m = akurasiM;
       resultEviden.jarak_dari_pelanggan_m = jarakM;
     }
 
-    return {
-      ok: true,
-      message: 'Eviden berhasil disimpan!',
-      idpel: idpel,
-      eviden: resultEviden
-    };
+    return { ok: true, message: 'Eviden berhasil disimpan!', idpel: idpel, eviden: resultEviden };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * KHUSUS ADMIN: Ubah status TO menjadi BELUM (untuk cek / antar ulang)
+ * tanpa membuat duplikat IDPEL di DATA_PELANGGAN.
+ */
+function handleResetCustomerStatus_(session, body) {
+  if (session.role !== 'admin') {
+    return { ok: false, code: 'FORBIDDEN', error: 'Hanya Administrator yang dapat mereset status TO.' };
+  }
+  var idpel = String(body.idpel || '').trim();
+  var newStatus = String(body.status || 'BELUM').trim().toUpperCase();
+  if (!idpel) return { ok: false, error: 'IDPEL wajib ada.' };
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var shPel = ss.getSheetByName(SHEET_PELANGGAN);
+    var pm = getHeaderMap_(shPel);
+    var rows = shPel.getDataRange().getValues();
+    for (var i = 1; i < rows.length; i++) {
+      if (String(cell_(rows[i], pm.idpel) || '').trim() === idpel) {
+        if (pm.status >= 0) shPel.getRange(i + 1, pm.status + 1).setValue(newStatus);
+        if (pm.updated_at >= 0) shPel.getRange(i + 1, pm.updated_at + 1).setValue('');
+        return { ok: true, idpel: idpel, status: newStatus, message: 'Status TO diubah menjadi ' + newStatus + ' (siap antar ulang).' };
+      }
+    }
+    return { ok: false, error: 'IDPEL tidak ditemukan.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * KHUSUS ADMIN: Upload foto master (Foto kWh / Foto Bangunan hasil dari ACMT)
+ * ke Google Drive agar petugas di lapangan bisa langsung lihat tanpa login ACMT.
+ */
+function handleUploadMasterPhoto_(session, body) {
+  if (session.role !== 'admin') {
+    return { ok: false, code: 'FORBIDDEN', error: 'Hanya Administrator yang dapat mengunggah foto master.' };
+  }
+  var idpel = String(body.idpel || '').trim();
+  var kind = String(body.kind || 'kwh').trim().toLowerCase(); // 'kwh' | 'bangunan'
+  var base64 = body.photo_base64 || '';
+  if (!idpel || !base64) return { ok: false, error: 'IDPEL dan foto wajib ada.' };
+
+  var fileName = idpel + '_' + (kind === 'bangunan' ? 'bangunan' : 'kwh') + '.jpg';
+  var url = saveBase64PhotoToDrive_(base64, fileName, true);
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var shPel = ss.getSheetByName(SHEET_PELANGGAN);
+    var pm = getHeaderMap_(shPel);
+    var rows = shPel.getDataRange().getValues();
+    for (var i = 1; i < rows.length; i++) {
+      if (String(cell_(rows[i], pm.idpel) || '').trim() === idpel) {
+        var colIdx = kind === 'bangunan' ? pm.foto_bangunan : pm.foto_kwh;
+        if (colIdx >= 0) shPel.getRange(i + 1, colIdx + 1).setValue(url);
+        return { ok: true, idpel: idpel, kind: kind, url: url };
+      }
+    }
+    return { ok: false, error: 'IDPEL ' + idpel + ' belum ada di DATA_PELANGGAN.' };
   } finally {
     lock.releaseLock();
   }
@@ -500,37 +613,62 @@ function handleGetReports_(session) {
   if (session.role !== 'admin') {
     return { ok: false, code: 'FORBIDDEN', error: 'Hanya Administrator yang dapat mengakses laporan lengkap.' };
   }
-
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var shLap = ss.getSheetByName(SHEET_LAPORAN);
-  if (!shLap || shLap.getLastRow() <= 1) {
-    return { ok: true, reports: [] };
+  var shPel = ss.getSheetByName(SHEET_PELANGGAN);
+  if (!shLap || shLap.getLastRow() <= 1) return { ok: true, reports: [] };
+
+  // Ambil peta foto master kWh & bangunan dari DATA_PELANGGAN agar ikut di Export Excel!
+  var masterMap = {};
+  if (shPel && shPel.getLastRow() > 1) {
+    var pm = getHeaderMap_(shPel);
+    var pRows = shPel.getDataRange().getValues();
+    for (var p = 1; p < pRows.length; p++) {
+      var pid = String(cell_(pRows[p], pm.idpel) || '').trim();
+      if (!pid) continue;
+      masterMap[pid] = {
+        foto_kwh: String(cell_(pRows[p], pm.foto_kwh) || ''),
+        foto_bangunan: String(cell_(pRows[p], pm.foto_bangunan) || ''),
+        jam_nyala: cell_(pRows[p], pm.jam_nyala),
+        pemakaian_kwh: cell_(pRows[p], pm.pemakaian_kwh)
+      };
+    }
   }
 
+  var lm = getHeaderMap_(shLap);
   var rows = shLap.getDataRange().getValues();
   var reports = [];
   for (var i = rows.length - 1; i >= 1; i--) {
+    var rIdpel = String(cell_(rows[i], lm.idpel) || '').trim();
+    var mast = masterMap[rIdpel] || {};
+    var rJn = cell_(rows[i], lm.jam_nyala);
+    var rKwh = cell_(rows[i], lm.pemakaian_kwh);
+    var rJarak = cell_(rows[i], lm.jarak_dari_pelanggan_m);
+    var rAkurasi = cell_(rows[i], lm.akurasi_gps_m);
+
     reports.push({
-      id_laporan: String(rows[i][0] || ''),
-      waktu_input: formatDateCell_(rows[i][1]),
-      unit: String(rows[i][2] || '').trim(),
-      idpel: String(rows[i][3] || ''),
-      nama: String(rows[i][4] || ''),
-      tarif: String(rows[i][5] || ''),
-      daya: Number(rows[i][6]) || 0,
-      alamat: String(rows[i][7] || ''),
-      jam_nyala: rows[i][8] !== '' && rows[i][8] !== null ? rows[i][8] : '',
-      pemakaian_kwh: rows[i][9] !== '' && rows[i][9] !== null ? rows[i][9] : '',
-      petugas_username: String(rows[i][10] || ''),
-      petugas_nama: String(rows[i][11] || ''),
-      status_serah: String(rows[i][12] || ''),
-      keterangan: String(rows[i][13] || ''),
-      foto_eviden_url: String(rows[i][14] || ''),
-      foto_rumah_url: String(rows[i][15] || ''),
-      gps_pelanggan: String(rows[i][16] || ''),
-      gps_input_hidden: String(rows[i][17] || ''),
-      akurasi_gps_m: rows[i][18] !== '' ? Number(rows[i][18]) : null,
-      jarak_dari_pelanggan_m: rows[i][19] !== '' ? Number(rows[i][19]) : null
+      id_laporan: String(cell_(rows[i], lm.id_laporan) || ''),
+      waktu_input: formatDateCell_(cell_(rows[i], lm.waktu_input)),
+      unit: String(cell_(rows[i], lm.unit) || '').trim(),
+      idpel: rIdpel,
+      nama: String(cell_(rows[i], lm.nama) || ''),
+      tarif: String(cell_(rows[i], lm.tarif) || ''),
+      daya: Number(cell_(rows[i], lm.daya)) || 0,
+      alamat: String(cell_(rows[i], lm.alamat) || ''),
+      jam_nyala: (rJn !== '' && rJn !== null && rJn !== undefined) ? rJn : (mast.jam_nyala || ''),
+      pemakaian_kwh: (rKwh !== '' && rKwh !== null && rKwh !== undefined) ? rKwh : (mast.pemakaian_kwh || ''),
+      petugas_username: String(cell_(rows[i], lm.petugas_username) || ''),
+      petugas_nama: String(cell_(rows[i], lm.petugas_nama) || ''),
+      status_serah: String(cell_(rows[i], lm.status_serah) || ''),
+      keterangan: String(cell_(rows[i], lm.keterangan) || ''),
+      foto_kwh: mast.foto_kwh || '',
+      foto_bangunan: mast.foto_bangunan || '',
+      foto_eviden_url: String(cell_(rows[i], lm.foto_eviden_url) || ''),
+      foto_rumah_url: String(cell_(rows[i], lm.foto_rumah_url) || ''),
+      gps_pelanggan: String(cell_(rows[i], lm.gps_pelanggan) || ''),
+      gps_input_hidden: String(cell_(rows[i], lm.gps_input_hidden) || ''),
+      akurasi_gps_m: rAkurasi !== '' && rAkurasi !== null && rAkurasi !== undefined ? Number(rAkurasi) : null,
+      jarak_dari_pelanggan_m: rJarak !== '' && rJarak !== null && rJarak !== undefined ? Number(rJarak) : null
     });
   }
 
@@ -541,8 +679,8 @@ function handleImportCustomers_(session, body) {
   if (session.role !== 'admin') {
     return { ok: false, code: 'FORBIDDEN', error: 'Hanya Administrator yang dapat menambah data TO.' };
   }
-
   var items = body.customers || [];
+  var resetDuplicate = Boolean(body.reset_duplicate); // false = tolak duplikat, true = update & ubah jadi BELUM (antar ulang)
   if (!items.length) return { ok: false, error: 'Data pelanggan kosong.' };
 
   var lock = LockService.getScriptLock();
@@ -550,55 +688,83 @@ function handleImportCustomers_(session, body) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var shPel = ss.getSheetByName(SHEET_PELANGGAN);
+    ensureColumnsByName_(shPel, ['jam_nyala', 'pemakaian_kwh'], '#004764');
+
+    var pm = getHeaderMap_(shPel);
+    var totalCols = shPel.getLastColumn();
     var existing = shPel.getDataRange().getValues();
-    var existingIds = {};
+    var existingRowById = {};
     for (var i = 1; i < existing.length; i++) {
-      existingIds[String(existing[i][1] || '').trim()] = true;
+      var eid = String(cell_(existing[i], pm.idpel) || '').trim();
+      if (eid) existingRowById[eid] = i + 1;
     }
 
     var toAppend = [];
     var skipped = 0;
+    var updated = 0;
+
     for (var j = 0; j < items.length; j++) {
       var c = items[j];
       var idpel = String(c.idpel || '').trim();
-      if (!idpel || existingIds[idpel]) {
-        skipped++;
+      if (!idpel) { skipped++; continue; }
+
+      if (existingRowById[idpel]) {
+        if (resetDuplicate) {
+          var rNum = existingRowById[idpel];
+          if (pm.status >= 0) shPel.getRange(rNum, pm.status + 1).setValue('BELUM');
+          if (pm.updated_at >= 0) shPel.getRange(rNum, pm.updated_at + 1).setValue('');
+          if (c.jam_nyala !== undefined && c.jam_nyala !== '' && pm.jam_nyala >= 0) {
+            shPel.getRange(rNum, pm.jam_nyala + 1).setValue(c.jam_nyala);
+          }
+          if (c.pemakaian_kwh !== undefined && c.pemakaian_kwh !== '' && pm.pemakaian_kwh >= 0) {
+            shPel.getRange(rNum, pm.pemakaian_kwh + 1).setValue(c.pemakaian_kwh);
+          }
+          if (c.petugas_assigned && pm.petugas_assigned >= 0) {
+            shPel.getRange(rNum, pm.petugas_assigned + 1).setValue(String(c.petugas_assigned).trim().toLowerCase());
+          }
+          updated++;
+        } else {
+          skipped++;
+        }
         continue;
       }
-      existingIds[idpel] = true;
-      toAppend.push([
-        String(c.unit || '').trim(),
-        idpel,
-        String(c.nama || '').trim(),
-        String(c.tarif || '').trim(),
-        Number(c.daya) || 0,
-        String(c.alamat || '').trim(),
-        parseCoord_(c.lat) || '',
-        parseCoord_(c.lng) || '',
-        String(c.foto_kwh || '').trim(),
-        String(c.foto_bangunan || '').trim(),
-        c.jam_nyala !== undefined && c.jam_nyala !== null ? c.jam_nyala : '',
-        c.pemakaian_kwh !== undefined && c.pemakaian_kwh !== null ? c.pemakaian_kwh : '',
-        String(c.petugas_assigned || '').trim().toLowerCase(),
-        'BELUM',
-        ''
-      ]);
+
+      existingRowById[idpel] = true;
+      var row = [];
+      for (var k = 0; k < totalCols; k++) row.push('');
+      var setC = function (key, val) {
+        if (pm[key] !== undefined && pm[key] >= 0) row[pm[key]] = val;
+      };
+      setC('unit', String(c.unit || '').trim());
+      setC('idpel', idpel);
+      setC('nama', String(c.nama || '').trim());
+      setC('tarif', String(c.tarif || '').trim());
+      setC('daya', Number(c.daya) || 0);
+      setC('alamat', String(c.alamat || '').trim());
+      setC('lat', parseCoord_(c.lat) || '');
+      setC('lng', parseCoord_(c.lng) || '');
+      setC('foto_kwh', String(c.foto_kwh || '').trim());
+      setC('foto_bangunan', String(c.foto_bangunan || '').trim());
+      setC('jam_nyala', c.jam_nyala !== undefined && c.jam_nyala !== null ? c.jam_nyala : '');
+      setC('pemakaian_kwh', c.pemakaian_kwh !== undefined && c.pemakaian_kwh !== null ? c.pemakaian_kwh : '');
+      setC('petugas_assigned', String(c.petugas_assigned || '').trim().toLowerCase());
+      setC('status', 'BELUM');
+      setC('updated_at', '');
+      toAppend.push(row);
     }
 
     if (toAppend.length > 0) {
-      shPel.getRange(shPel.getLastRow() + 1, 1, toAppend.length, 15).setValues(toAppend);
+      shPel.getRange(shPel.getLastRow() + 1, 1, toAppend.length, totalCols).setValues(toAppend);
     }
 
-    return { ok: true, added: toAppend.length, skipped: skipped };
+    return { ok: true, added: toAppend.length, updated: updated, skipped: skipped };
   } finally {
     lock.releaseLock();
   }
 }
 
 function handleGetUsers_(session) {
-  if (session.role !== 'admin') {
-    return { ok: false, code: 'FORBIDDEN', error: 'Hanya Admin.' };
-  }
+  if (session.role !== 'admin') return { ok: false, code: 'FORBIDDEN', error: 'Hanya Admin.' };
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var shUsers = ss.getSheetByName(SHEET_USERS);
   var rows = shUsers.getDataRange().getValues();
@@ -616,9 +782,7 @@ function handleGetUsers_(session) {
 }
 
 function handleCreateUser_(session, body) {
-  if (session.role !== 'admin') {
-    return { ok: false, code: 'FORBIDDEN', error: 'Hanya Admin.' };
-  }
+  if (session.role !== 'admin') return { ok: false, code: 'FORBIDDEN', error: 'Hanya Admin.' };
   var username = String(body.username || '').trim().toLowerCase();
   var password = String(body.password || '').trim();
   var nama = String(body.nama || '').trim();
@@ -651,12 +815,40 @@ function handleCreateUser_(session, body) {
 // UTILITIES
 // ============================================================================
 
+function getHeaderMap_(sheet) {
+  var lastCol = sheet.getLastColumn();
+  if (lastCol < 1) return {};
+  var headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  var map = {};
+  for (var i = 0; i < headers.length; i++) {
+    var key = String(headers[i] || '').trim().toLowerCase().replace(/\s+/g, '_');
+    if (key) map[key] = i;
+  }
+  return map;
+}
+
+function ensureColumnsByName_(sheet, colNames, bgHex) {
+  var hm = getHeaderMap_(sheet);
+  for (var i = 0; i < colNames.length; i++) {
+    var name = colNames[i];
+    if (hm[name] === undefined) {
+      var newCol = sheet.getLastColumn() + 1;
+      sheet.getRange(1, newCol).setValue(name).setBackground(bgHex).setFontColor('#ffffff').setFontWeight('bold');
+      hm[name] = newCol - 1;
+    }
+  }
+}
+
+function cell_(row, idx) {
+  if (idx === undefined || idx === null || idx < 0 || idx >= row.length) return '';
+  return row[idx];
+}
+
 function verifySession_(token) {
   if (!token) return null;
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var shSess = ss.getSheetByName(SHEET_SESSIONS);
   if (!shSess || shSess.getLastRow() <= 1) return null;
-
   var rows = shSess.getDataRange().getValues();
   var now = Date.now();
   for (var i = rows.length - 1; i >= 1; i--) {
@@ -680,9 +872,7 @@ function cleanupExpiredSessions_(shSess) {
   var now = Date.now();
   for (var i = rows.length - 1; i >= 1; i--) {
     var exp = new Date(rows[i][5]).getTime();
-    if (!isNaN(exp) && exp < now) {
-      shSess.deleteRow(i + 1);
-    }
+    if (!isNaN(exp) && exp < now) shSess.deleteRow(i + 1);
   }
 }
 
@@ -694,7 +884,7 @@ function hashPassword_(plain) {
   }).join('');
 }
 
-function saveBase64PhotoToDrive_(dataUrl, fileName) {
+function saveBase64PhotoToDrive_(dataUrl, fileName, isMasterPhoto) {
   var parts = String(dataUrl).split(',');
   var base64Data = parts.length > 1 ? parts[1] : parts[0];
   var mimeMatch = parts[0].match(/data:(.*?);base64/);
@@ -703,10 +893,9 @@ function saveBase64PhotoToDrive_(dataUrl, fileName) {
   var decoded = Utilities.base64Decode(base64Data);
   var blob = Utilities.newBlob(decoded, mimeType, fileName);
 
-  var monthFolder = getOrCreateMonthFolder_();
-  var file = monthFolder.createFile(blob);
+  var targetFolder = isMasterPhoto ? getOrCreateMasterPhotoFolder_() : getOrCreateMonthFolder_();
+  var file = targetFolder.createFile(blob);
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-
   return 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w1000';
 }
 
@@ -714,6 +903,13 @@ function getOrCreateRootFolder_() {
   var folders = DriveApp.getFoldersByName(DRIVE_ROOT_FOLDER_NAME);
   if (folders.hasNext()) return folders.next();
   return DriveApp.createFolder(DRIVE_ROOT_FOLDER_NAME);
+}
+
+function getOrCreateMasterPhotoFolder_() {
+  var root = getOrCreateRootFolder_();
+  var sub = root.getFoldersByName(DRIVE_MASTER_PHOTO_FOLDER);
+  if (sub.hasNext()) return sub.next();
+  return root.createFolder(DRIVE_MASTER_PHOTO_FOLDER);
 }
 
 function getOrCreateMonthFolder_() {

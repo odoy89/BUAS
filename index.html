@@ -182,7 +182,9 @@
           <div class="dashboard-hero">
             <div class="dash-clock-bar">
               <div class="dash-brand-left">
-                <img src="ico.png" alt="BUAS" class="dash-ico-img" />
+                <div class="dash-logo-wide-wrap">
+                  <img src="assets/buas-logo.png" alt="BUAS - Aplikasi Bukti Antar Surat" class="dash-logo-wide" />
+                </div>
                 <div class="dash-greet-wrap">
                   <div id="dash-greeting" class="dash-greeting">Selamat Bekerja</div>
                   <div id="dash-date-full" class="dash-date-text">-</div>
@@ -260,8 +262,23 @@
             </div>
           </div>
 
-          <!-- Daftar Kartu Pelanggan -->
+          <!-- Daftar Kartu Pelanggan + Pagination (25 / 50 / 100) -->
           <div id="customer-list" class="customer-list"></div>
+          <div id="customer-pagination" class="pagination-bar hidden">
+            <div class="pg-left">
+              <span id="pg-cust-info" class="pg-info">-</span>
+              <select id="pg-cust-size" class="select-sm pg-size-sel" aria-label="Jumlah per halaman">
+                <option value="25" selected>25 / hal</option>
+                <option value="50">50 / hal</option>
+                <option value="100">100 / hal</option>
+              </select>
+            </div>
+            <div class="pg-btns">
+              <button id="pg-cust-prev" type="button" class="btn btn-outline btn-sm">Sebelumnya</button>
+              <span id="pg-cust-page" class="pg-num">1 / 1</span>
+              <button id="pg-cust-next" type="button" class="btn btn-outline btn-sm">Berikutnya</button>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -280,6 +297,15 @@
             </div>
           </div>
 
+          <!-- Peringkat Biller Terbanyak Mengerjakan TO -->
+          <div class="card-block">
+            <div class="block-head-row">
+              <h3 class="block-title">Peringkat Petugas (Terbanyak Selesai TO)</h3>
+              <span class="muted-text">Diurutkan dari progres tertinggi</span>
+            </div>
+            <div id="admin-leaderboard" class="leaderboard-list"></div>
+          </div>
+
           <!-- Rekap Per Unit -->
           <div class="card-block">
             <h3 class="block-title">Progress Per Unit</h3>
@@ -288,7 +314,7 @@
 
           <!-- Rekap Per Petugas -->
           <div class="card-block">
-            <h3 class="block-title">Progress Per Petugas</h3>
+            <h3 class="block-title">Progress Per Petugas (Beban Tugas)</h3>
             <div id="admin-officer-summary" class="officer-grid"></div>
           </div>
 
@@ -311,6 +337,21 @@
               </div>
             </div>
             <div id="admin-report-list" class="report-list"></div>
+            <div id="report-pagination" class="pagination-bar hidden">
+              <div class="pg-left">
+                <span id="pg-rep-info" class="pg-info">-</span>
+                <select id="pg-rep-size" class="select-sm pg-size-sel" aria-label="Jumlah laporan per halaman">
+                  <option value="25" selected>25 / hal</option>
+                  <option value="50">50 / hal</option>
+                  <option value="100">100 / hal</option>
+                </select>
+              </div>
+              <div class="pg-btns">
+                <button id="pg-rep-prev" type="button" class="btn btn-outline btn-sm">Sebelumnya</button>
+                <span id="pg-rep-page" class="pg-num">1 / 1</span>
+                <button id="pg-rep-next" type="button" class="btn btn-outline btn-sm">Berikutnya</button>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -438,7 +479,10 @@
               <img id="rec-foto-rumah" class="zoomable-img" alt="Foto Rumah" />
             </div>
           </div>
-          <button id="btn-show-reinput" type="button" class="btn btn-outline btn-sm full-w">Perbarui / Input Ulang Eviden</button>
+          <div class="recorded-actions">
+            <button id="btn-show-reinput" type="button" class="btn btn-outline btn-sm flex-1">Perbarui / Input Ulang Eviden</button>
+            <button id="btn-admin-reset-belum" type="button" class="btn btn-warn-outline btn-sm hidden">Ubah ke BELUM (Antar Ulang)</button>
+          </div>
         </div>
 
         <!-- Form Input Eviden Super Simpel -->
@@ -541,6 +585,7 @@
         <div class="import-tabs">
           <button type="button" class="chip active" data-imp-tab="single">Input Satuan</button>
           <button type="button" class="chip" data-imp-tab="csv">Import CSV Massal</button>
+          <button type="button" class="chip" data-imp-tab="photos">Upload Foto Master</button>
         </div>
 
         <form id="single-to-form" class="form-stack">
@@ -616,8 +661,26 @@
             <code>unit,idpel,nama,tarif,daya,alamat,lat,lng,foto_kwh,foto_bangunan,jam_nyala,pemakaian_kwh,petugas_assigned</code>
           </p>
           <input id="input-csv-file" type="file" accept=".csv,text/csv" />
+          <label class="checkbox-row">
+            <input id="chk-reset-duplicate" type="checkbox" />
+            <span>Jika IDPEL sudah ada, ubah status menjadi <strong>BELUM</strong> (cek / antar ulang). Jika tidak dicentang, IDPEL dobel otomatis ditolak.</span>
+          </label>
           <div id="csv-preview-info" class="muted-text"></div>
           <button id="btn-run-csv-import" type="button" class="btn btn-primary btn-lg" disabled>Upload CSV ke Database</button>
+        </div>
+
+        <div id="photos-import-pane" class="form-stack hidden">
+          <p class="muted-text">
+            Solusi foto dari Portal ACMT agar petugas <strong>tidak perlu login ACMT</strong>: pilih banyak file foto hasil download ACMT dari laptop Anda, lalu upload sekaligus ke Google Drive.
+          </p>
+          <div class="demo-banner" style="margin:0">
+            <strong>Format Nama File Otomatis:</strong><br/>
+            • <code>531001234501_kwh.jpg</code> (atau <code>531001234501.jpg</code>) → <strong>Foto kWh</strong><br/>
+            • <code>531001234501_bangunan.jpg</code> (atau <code>531001234501_rumah.jpg</code>) → <strong>Foto Bangunan</strong>
+          </div>
+          <input id="input-master-photos" type="file" accept="image/*" multiple />
+          <div id="master-photos-info" class="muted-text"></div>
+          <button id="btn-run-master-photos" type="button" class="btn btn-primary btn-lg" disabled>Upload Foto Master ke Drive</button>
         </div>
       </div>
     </div>
@@ -663,8 +726,8 @@
               </select>
             </div>
             <div class="field">
-              <label>Unit (ALL = Semua)</label>
-              <input id="new-u-unit" list="unit-datalist" placeholder="ULP TANJUNG KARANG / ALL" value="ALL" />
+              <label>Unit (ALL = Semua Unit, atau kode unit misal 17100)</label>
+              <input id="new-u-unit" list="unit-datalist" placeholder="ALL atau 17100" value="ALL" />
             </div>
           </div>
           <button type="submit" class="btn btn-primary btn-lg">Simpan Akun</button>

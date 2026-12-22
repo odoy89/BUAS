@@ -1,4 +1,4 @@
-const CACHE_NAME = 'buas-v4';
+const CACHE_NAME = 'buas-v5';
 const ASSETS = [
   './',
   './index.html',
