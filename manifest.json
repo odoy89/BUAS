@@ -1,0 +1,17 @@
+{
+  "name": "BILLER TO - Aplikasi Antar Surat Pelanggan",
+  "short_name": "Biller TO",
+  "description": "Aplikasi lapangan biller untuk pengantaran surat, eviden foto, peta titik TO, dan jalur rute terdekat berbasis Google Spreadsheet.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b3554",
+  "theme_color": "#0f4c75",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%230f4c75'/%3E%3Cpath d='M96 34c-25 0-46 20-46 46 0 34 46 78 46 78s46-44 46-78c0-26-21-46-46-46zm0 64a18 18 0 1 1 0-36 18 18 0 0 1 0 36z' fill='%2338bdf8'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}

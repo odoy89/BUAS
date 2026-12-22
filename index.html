@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f4c75" />
+  <title>BILLER TO - Aplikasi Antar Surat & Eviden</title>
+  <link rel="manifest" href="manifest.json" />
+  <!-- Leaflet CSS (Peta Gratis OpenStreetMap / Satelit) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- =================================================================== -->
+  <!-- 1. LAYAR LOGIN                                                      -->
+  <!-- =================================================================== -->
+  <section id="login-screen" class="login-screen">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="brand-icon" aria-hidden="true">⚡</div>
+        <div>
+          <h1>BILLER TO</h1>
+          <p>Aplikasi Antar Surat &amp; Eviden Lapangan</p>
+        </div>
+      </div>
+
+      <div id="demo-banner" class="demo-banner hidden">
+        <span><strong>Mode Demo Aktif</strong> — Data contoh lokal (siap dites langsung). Hubungkan ke Google Spreadsheet lewat <code>js/config.js</code>.</span>
+      </div>
+
+      <form id="login-form" class="form-stack">
+        <div class="field">
+          <label for="login-username">Username Petugas</label>
+          <input id="login-username" type="text" autocomplete="username" placeholder="Contoh: biller1 / admin" required />
+        </div>
+        <div class="field">
+          <label for="login-password">Password / PIN</label>
+          <input id="login-password" type="password" autocomplete="current-password" placeholder="Masukkan password" required />
+        </div>
+        <div id="login-error" class="alert-error hidden"></div>
+        <button type="submit" id="btn-login" class="btn btn-primary btn-lg">Masuk Aplikasi</button>
+      </form>
+
+      <div id="demo-quick-login" class="demo-quick hidden">
+        <p class="muted-label">Coba Cepat (Mode Demo):</p>
+        <div class="quick-btns">
+          <button type="button" class="btn btn-outline btn-sm" data-demo-user="biller1" data-demo-pass="123">👷 Login Biller (Asep)</button>
+          <button type="button" class="btn btn-outline btn-sm" data-demo-user="admin" data-demo-pass="123">🛡️ Login Admin</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =================================================================== -->
+  <!-- 2. APLIKASI UTAMA (SETELAH LOGIN)                                   -->
+  <!-- =================================================================== -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-logo">⚡</span>
+        <div class="topbar-title-wrap">
+          <div class="topbar-title">BILLER TO</div>
+          <div class="topbar-sub">
+            <span id="user-name-label">-</span>
+            <span id="user-role-badge" class="role-badge">BILLER</span>
+          </div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-queue-sync" class="icon-btn queue-btn hidden" title="Kirim antrean offline">
+          📤 <span id="queue-count">0</span>
+        </button>
+        <button id="btn-refresh" class="icon-btn" title="Muat ulang data">🔄</button>
+        <button id="btn-logout" class="icon-btn" title="Keluar">🚪</button>
+      </div>
+    </header>
+
+    <!-- Main Views -->
+    <main class="main-content">
+      <!-- ==================== TAB 1: PETA & JALUR ==================== -->
+      <section id="view-map" class="view active">
+        <!-- Ringkasan Dashboard Mini di atas peta -->
+        <div class="map-stats-bar">
+          <div class="mini-stat total">
+            <span class="mini-num" id="map-stat-total">0</span>
+            <span class="mini-lbl">Total TO</span>
+          </div>
+          <div class="mini-stat done">
+            <span class="mini-num" id="map-stat-done">0</span>
+            <span class="mini-lbl">Sudah</span>
+          </div>
+          <div class="mini-stat pending">
+            <span class="mini-num" id="map-stat-pending">0</span>
+            <span class="mini-lbl">Belum</span>
+          </div>
+        </div>
+
+        <!-- Area Peta Leaflet -->
+        <div class="map-container-wrap">
+          <div id="map"></div>
+
+          <!-- Tombol Kontrol Mengambang di Peta -->
+          <div class="map-fab-group">
+            <button id="btn-build-route" class="fab-pill fab-primary" title="Buat jalur TO terdekat searah jalan">
+              🧭 Jalur TO Terdekat
+            </button>
+            <button id="btn-clear-route" class="fab-pill fab-neutral hidden" title="Hapus garis jalur">
+              ✕ Hapus Jalur
+            </button>
+            <button id="btn-my-location" class="fab-round" title="Posisi GPS Saya">📍</button>
+            <button id="btn-toggle-layer" class="fab-round" title="Ganti Peta Jalan / Satelit">🛰️</button>
+          </div>
+
+          <!-- Legenda Warna Titik -->
+          <div class="map-legend">
+            <span><i class="dot dot-red"></i> Belum</span>
+            <span><i class="dot dot-green"></i> Sudah</span>
+            <span><i class="dot dot-blue"></i> Posisi Saya</span>
+            <span id="legend-admin-gps" class="hidden"><i class="dot dot-purple"></i> GPS Input</span>
+          </div>
+        </div>
+
+        <!-- Drawer / Panel Urutan Jalur TO Terdekat -->
+        <div id="route-panel" class="route-panel hidden">
+          <div class="route-panel-head">
+            <div>
+              <strong>Urutan Jalur TO Terdekat</strong>
+              <div id="route-summary-text" class="route-sub">Menghitung rute...</div>
+            </div>
+            <div class="route-head-actions">
+              <button id="btn-open-gmaps-multi" class="btn btn-sm btn-primary">🗺️ Google Maps</button>
+              <button id="btn-toggle-route-list" class="btn btn-sm btn-outline">▲</button>
+            </div>
+          </div>
+          <div id="route-stops-list" class="route-stops-list"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: DASHBOARD & DAFTAR TO ==================== -->
+      <section id="view-list" class="view">
+        <div class="page-pad">
+          <!-- Dashboard Jumlah TO Sudah & Belum -->
+          <div class="dashboard-card">
+            <div class="dash-header">
+              <div>
+                <h2>Dashboard Progress TO</h2>
+                <p id="dash-subtitle" class="muted-text">Pantau pencapaian antar surat</p>
+              </div>
+              <div class="dash-percent" id="dash-percent">0%</div>
+            </div>
+            <div class="progress-track">
+              <div id="dash-progress-bar" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <div class="dash-grid">
+              <div class="stat-box box-total">
+                <div class="stat-val" id="stat-total">0</div>
+                <div class="stat-name">Total TO</div>
+              </div>
+              <div class="stat-box box-done">
+                <div class="stat-val" id="stat-done">0</div>
+                <div class="stat-name">Sudah Diisi</div>
+              </div>
+              <div class="stat-box box-pending">
+                <div class="stat-val" id="stat-pending">0</div>
+                <div class="stat-name">Belum Diisi</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Pencarian & Filter -->
+          <div class="toolbar">
+            <input id="search-input" type="search" class="search-input" placeholder="Cari IDPEL, Nama, atau Alamat..." />
+            <div class="filter-chips">
+              <button class="chip active" data-filter="ALL">Semua</button>
+              <button class="chip" data-filter="BELUM">🔴 Belum</button>
+              <button class="chip" data-filter="SUDAH">🟢 Sudah</button>
+              <button class="chip chip-sort" id="btn-sort-nearest">📍 Urut Terdekat</button>
+            </div>
+          </div>
+
+          <!-- Daftar Kartu Pelanggan -->
+          <div id="customer-list" class="customer-list"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: LAPORAN & ADMIN (KHUSUS ADMIN) ==================== -->
+      <section id="view-admin" class="view">
+        <div class="page-pad">
+          <div class="admin-header-bar">
+            <div>
+              <h2>Panel Administrator &amp; Laporan</h2>
+              <p class="muted-text">Akses koordinat GPS aktual (hidden), verifikasi jarak &amp; kelola TO</p>
+            </div>
+            <div class="admin-actions-row">
+              <button id="btn-export-csv" class="btn btn-primary btn-sm">📥 Export Excel (CSV)</button>
+              <button id="btn-open-import" class="btn btn-outline btn-sm">➕ Tambah / Import TO</button>
+              <button id="btn-open-user-modal" class="btn btn-outline btn-sm">👤 Tambah Petugas</button>
+            </div>
+          </div>
+
+          <!-- Rekap Per Petugas -->
+          <div class="card-block">
+            <h3 class="block-title">Rekap Progress Per Petugas</h3>
+            <div id="admin-officer-summary" class="officer-grid"></div>
+          </div>
+
+          <!-- Filter Laporan -->
+          <div class="card-block">
+            <div class="report-head">
+              <h3 class="block-title">Laporan Eviden &amp; Verifikasi GPS Input (Hidden)</h3>
+              <div class="report-filters">
+                <select id="admin-filter-officer" class="select-sm">
+                  <option value="ALL">Semua Petugas</option>
+                </select>
+                <select id="admin-filter-distance" class="select-sm">
+                  <option value="ALL">Semua Jarak</option>
+                  <option value="WARN">⚠️ Jarak &gt; 100m</option>
+                  <option value="OK">✅ Sesuai Lokasi (&le; 100m)</option>
+                </select>
+              </div>
+            </div>
+            <div id="admin-report-list" class="report-list"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-tab="map">
+        <span class="nav-icon">🗺️</span>
+        <span class="nav-label">Peta &amp; Jalur</span>
+      </button>
+      <button class="nav-item" data-tab="list">
+        <span class="nav-icon">📋</span>
+        <span class="nav-label">Dashboard TO</span>
+      </button>
+      <button class="nav-item hidden" id="nav-admin-tab" data-tab="admin">
+        <span class="nav-icon">🛡️</span>
+        <span class="nav-label">Admin &amp; Laporan</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 3. MODAL / BOTTOM SHEET: DATA PELANGGAN + FORM INPUT EVIDEN         -->
+  <!-- =================================================================== -->
+  <div id="customer-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <span id="modal-status-pill" class="status-pill pending">BELUM DIISI</span>
+          <h3 id="modal-cust-name">Nama Pelanggan</h3>
+          <div id="modal-cust-idpel" class="modal-sub">IDPEL: -</div>
+        </div>
+        <button id="btn-close-modal" class="close-btn" aria-label="Tutup">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Info Data Pelanggan -->
+        <div class="info-card">
+          <div class="info-grid">
+            <div><span class="k">Tarif / Daya</span><strong id="modal-cust-tarif">-</strong></div>
+            <div><span class="k">Petugas</span><strong id="modal-cust-assigned">-</strong></div>
+          </div>
+          <div class="info-row">
+            <span class="k">Alamat</span>
+            <div id="modal-cust-alamat" class="v">-</div>
+          </div>
+          <div class="info-actions">
+            <a id="modal-gmaps-link" href="#" target="_blank" rel="noopener" class="btn btn-outline btn-sm">🧭 Arahkan di Google Maps</a>
+            <button id="btn-focus-on-map" type="button" class="btn btn-outline btn-sm">📍 Lihat di Peta</button>
+          </div>
+
+          <!-- Foto Referensi Pelanggan: Foto kWh & Foto Bangunan -->
+          <div class="ref-photos">
+            <div class="ref-photo-box">
+              <div class="ref-photo-lbl">Foto kWh</div>
+              <img id="modal-foto-kwh" class="zoomable-img" alt="Foto kWh" />
+              <div id="modal-foto-kwh-empty" class="photo-empty hidden">Belum ada foto kWh</div>
+            </div>
+            <div class="ref-photo-box">
+              <div class="ref-photo-lbl">Foto Bangunan</div>
+              <img id="modal-foto-bangunan" class="zoomable-img" alt="Foto Bangunan" />
+              <div id="modal-foto-bangunan-empty" class="photo-empty hidden">Belum ada foto bangunan</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ringkasan Eviden Tercatat (Jika sudah pernah diisi) -->
+        <div id="recorded-eviden-box" class="recorded-box hidden">
+          <div class="recorded-head">
+            <strong>✅ Data Pelanggan Tercatat</strong>
+            <span id="rec-waktu" class="muted-text">-</span>
+          </div>
+          <div class="recorded-meta">
+            <div><span class="k">Status Serah:</span> <strong id="rec-status">-</strong></div>
+            <div><span class="k">Petugas Input:</span> <strong id="rec-petugas">-</strong></div>
+            <div><span class="k">Keterangan:</span> <span id="rec-ket">-</span></div>
+          </div>
+          <!-- Blok Khusus Admin: GPS Input Hidden -->
+          <div id="rec-admin-gps-box" class="admin-gps-box hidden">
+            <div><strong>🔒 GPS Saat Input (Hidden / Admin Only):</strong> <span id="rec-hidden-gps">-</span></div>
+            <div><strong>Selisih Jarak dari Pelanggan:</strong> <span id="rec-jarak-badge">-</span></div>
+            <a id="rec-hidden-gmaps-link" href="#" target="_blank" rel="noopener" class="link-inline">Lihat Titik Input di Google Maps ↗</a>
+          </div>
+          <div class="ref-photos">
+            <div class="ref-photo-box">
+              <div class="ref-photo-lbl">Foto Eviden Antar Surat</div>
+              <img id="rec-foto-eviden" class="zoomable-img" alt="Foto Eviden Antar Surat" />
+            </div>
+            <div class="ref-photo-box">
+              <div class="ref-photo-lbl">Foto Rumah</div>
+              <img id="rec-foto-rumah" class="zoomable-img" alt="Foto Rumah" />
+            </div>
+          </div>
+          <button id="btn-show-reinput" type="button" class="btn btn-outline btn-sm full-w">✏️ Input Ulang / Perbarui Eviden</button>
+        </div>
+
+        <!-- Form Input Eviden Super Simpel -->
+        <form id="eviden-form" class="eviden-form">
+          <h4 class="form-section-title">Input Eviden Antar Surat</h4>
+
+          <!-- 2 Tombol Kamera Besar (Ramah Jempol di Lapangan) -->
+          <div class="capture-grid">
+            <label class="capture-card" for="input-foto-eviden">
+              <input id="input-foto-eviden" type="file" accept="image/*" capture="environment" class="sr-only" />
+              <div id="preview-eviden-wrap" class="capture-preview hidden">
+                <img id="preview-eviden-img" alt="Preview Eviden" />
+                <span class="retake-tag">📷 Ulangi</span>
+              </div>
+              <div id="placeholder-eviden" class="capture-placeholder">
+                <span class="cap-icon">📩</span>
+                <strong>Foto Eviden Antar Surat</strong>
+                <small>Ketuk untuk buka kamera</small>
+              </div>
+            </label>
+
+            <label class="capture-card" for="input-foto-rumah">
+              <input id="input-foto-rumah" type="file" accept="image/*" capture="environment" class="sr-only" />
+              <div id="preview-rumah-wrap" class="capture-preview hidden">
+                <img id="preview-rumah-img" alt="Preview Rumah" />
+                <span class="retake-tag">📷 Ulangi</span>
+              </div>
+              <div id="placeholder-rumah" class="capture-placeholder">
+                <span class="cap-icon">🏠</span>
+                <strong>Foto Rumah</strong>
+                <small>Ketuk untuk buka kamera</small>
+              </div>
+            </label>
+          </div>
+
+          <!-- Pilihan Combo (Sesuai Alur) -->
+          <div class="field">
+            <label for="input-status-serah">Status Penyerahan Surat *</label>
+            <select id="input-status-serah" required>
+              <option value="">-- Pilih status penerimaan --</option>
+              <option value="Diterima penghuni/wakil pelanggan">Diterima penghuni/wakil pelanggan</option>
+              <option value="Diselipkan di bangunan / pagar">Diselipkan di bangunan / pagar</option>
+            </select>
+          </div>
+
+          <!-- Keterangan -->
+          <div class="field">
+            <label for="input-keterangan">Keterangan</label>
+            <textarea id="input-keterangan" rows="2" placeholder="Contoh: Diterima istri / diselipkan di pagar depan..."></textarea>
+          </div>
+
+          <!-- Petugas (Otomatis sesuai login) -->
+          <div class="field">
+            <label for="input-petugas-readonly">Petugas (Sesuai User Login)</label>
+            <input id="input-petugas-readonly" type="text" readonly class="input-readonly" />
+          </div>
+
+          <!-- Hidden GPS direkam otomatis tanpa ditampilkan ke biller -->
+          <div id="eviden-error" class="alert-error hidden"></div>
+
+          <button type="submit" id="btn-submit-eviden" class="btn btn-success btn-lg full-w">
+            ✅ Simpan Eviden
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 4. MODAL IMPORT / TAMBAH TO (KHUSUS ADMIN)                          -->
+  <!-- =================================================================== -->
+  <div id="import-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet modal-md">
+      <div class="modal-header">
+        <div>
+          <h3>Tambah / Import Data TO</h3>
+          <div class="modal-sub">Input satu pelanggan atau unggah file CSV sekaligus</div>
+        </div>
+        <button id="btn-close-import" class="close-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="import-tabs">
+          <button type="button" class="chip active" data-imp-tab="single">Input Satuan</button>
+          <button type="button" class="chip" data-imp-tab="csv">Import CSV Massal</button>
+        </div>
+
+        <form id="single-to-form" class="form-stack">
+          <div class="grid-2">
+            <div class="field">
+              <label>IDPEL *</label>
+              <input id="add-idpel" required placeholder="531001234599" />
+            </div>
+            <div class="field">
+              <label>Nama Pelanggan *</label>
+              <input id="add-nama" required placeholder="Nama lengkap" />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Tarif</label>
+              <input id="add-tarif" placeholder="R1 / B1" value="R1" />
+            </div>
+            <div class="field">
+              <label>Daya (VA)</label>
+              <input id="add-daya" type="number" placeholder="1300" value="1300" />
+            </div>
+          </div>
+          <div class="field">
+            <label>Alamat *</label>
+            <input id="add-alamat" required placeholder="Jl. Contoh No. 10" />
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Latitude *</label>
+              <input id="add-lat" type="number" step="any" required placeholder="-6.9150" />
+            </div>
+            <div class="field">
+              <label>Longitude *</label>
+              <input id="add-lng" type="number" step="any" required placeholder="107.6120" />
+            </div>
+          </div>
+          <div class="field">
+            <label>Tugaskan ke Username Biller (kosongkan = semua biller)</label>
+            <input id="add-assigned" placeholder="Contoh: biller1" />
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Link Foto kWh (Opsional)</label>
+              <input id="add-foto-kwh" placeholder="https://..." />
+            </div>
+            <div class="field">
+              <label>Link Foto Bangunan (Opsional)</label>
+              <input id="add-foto-bangunan" placeholder="https://..." />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-lg">Simpan Data TO</button>
+        </form>
+
+        <div id="csv-import-pane" class="form-stack hidden">
+          <p class="muted-text">
+            Format kolom CSV (baris pertama header):<br/>
+            <code>idpel,nama,tarif,daya,alamat,lat,lng,foto_kwh,foto_bangunan,petugas_assigned</code>
+          </p>
+          <input id="input-csv-file" type="file" accept=".csv,text/csv" />
+          <div id="csv-preview-info" class="muted-text"></div>
+          <button id="btn-run-csv-import" type="button" class="btn btn-primary btn-lg" disabled>Upload CSV ke Database</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 5. MODAL TAMBAH USER BILLER (KHUSUS ADMIN)                          -->
+  <!-- =================================================================== -->
+  <div id="user-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet modal-md">
+      <div class="modal-header">
+        <div>
+          <h3>Tambah Akun Petugas / Admin</h3>
+          <div class="modal-sub">Password otomatis di-hash aman di Spreadsheet</div>
+        </div>
+        <button id="btn-close-user" class="close-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="create-user-form" class="form-stack">
+          <div class="grid-2">
+            <div class="field">
+              <label>Username *</label>
+              <input id="new-u-username" required placeholder="biller3" />
+            </div>
+            <div class="field">
+              <label>Password / PIN *</label>
+              <input id="new-u-password" type="password" required placeholder="Minimal 4 karakter" />
+            </div>
+          </div>
+          <div class="field">
+            <label>Nama Lengkap Petugas *</label>
+            <input id="new-u-nama" required placeholder="Nama petugas" />
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Role</label>
+              <select id="new-u-role">
+                <option value="biller">Biller (Petugas Lapangan)</option>
+                <option value="admin">Administrator</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Rayon / ULP</label>
+              <input id="new-u-rayon" placeholder="RAYON-A" />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-lg">Simpan Akun</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 6. LIGHTBOX PREVIEW FOTO + TOAST NOTIFIKASI                         -->
+  <!-- =================================================================== -->
+  <div id="lightbox" class="lightbox hidden">
+    <button id="btn-close-lightbox" class="lightbox-close">✕</button>
+    <img id="lightbox-img" alt="Preview Besar" />
+    <div id="lightbox-caption" class="lightbox-caption"></div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- Scripts -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/demo-data.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

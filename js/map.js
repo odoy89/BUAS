@@ -1,0 +1,210 @@
+/**
+ * MODUL PETA INTERAKTIF & JALUR TO TERDEKAT (Leaflet.js)
+ * - Titik Merah: TO Belum Diisi (menampilkan nomor urut 1, 2, 3... saat jalur aktif)
+ * - Titik Hijau: TO Sudah Diisi
+ * - Klik titik langsung membuka form input eviden pelanggan
+ * - Toggle Peta Jalan (OpenStreetMap) & Satelit (Esri)
+ * - Pin Ungu khusus Admin untuk memverifikasi lokasi GPS Aktual (Hidden)
+ */
+window.AppMap = (function () {
+  let map = null;
+  let osmLayer = null;
+  let satLayer = null;
+  let isSatellite = false;
+  let markersLayer = null;
+  let routeLayer = null;
+  let userMarker = null;
+  let adminGpsLayer = null;
+  let onSelectCustomerCb = null;
+
+  function init(containerId, onSelectCustomer) {
+    onSelectCustomerCb = onSelectCustomer;
+    if (map) {
+      map.invalidateSize();
+      return;
+    }
+
+    map = L.map(containerId, {
+      zoomControl: true,
+      attributionControl: false
+    }).setView([-6.9175, 107.6125], 15);
+
+    osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19
+    });
+    satLayer = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      { maxZoom: 19 }
+    );
+
+    osmLayer.addTo(map);
+    markersLayer = L.layerGroup().addTo(map);
+    routeLayer = L.layerGroup().addTo(map);
+    adminGpsLayer = L.layerGroup().addTo(map);
+  }
+
+  function invalidate() {
+    if (map) setTimeout(() => map.invalidateSize(), 120);
+  }
+
+  function toggleTileLayer() {
+    if (!map) return false;
+    if (isSatellite) {
+      map.removeLayer(satLayer);
+      osmLayer.addTo(map);
+      isSatellite = false;
+    } else {
+      map.removeLayer(osmLayer);
+      satLayer.addTo(map);
+      isSatellite = true;
+    }
+    return isSatellite;
+  }
+
+  function createPinIcon(type, label) {
+    const cls =
+      type === 'done'
+        ? 'pin-done'
+        : type === 'admin-gps'
+        ? 'pin-admin-gps'
+        : 'pin-pending';
+    return L.divIcon({
+      className: '',
+      html: `<div class="pin-marker ${cls}"><span>${label}</span></div>`,
+      iconSize: [32, 32],
+      iconAnchor: [16, 32],
+      popupAnchor: [0, -32]
+    });
+  }
+
+  /**
+   * Render semua titik pelanggan di peta.
+   * routeIndexMap: { [idpel]: 1, 2, 3... } jika jalur rute sedang aktif.
+   */
+  function renderCustomers(customers, routeIndexMap = {}, fitToBounds = false) {
+    if (!map || !markersLayer) return;
+    markersLayer.clearLayers();
+    adminGpsLayer.clearLayers();
+
+    const bounds = [];
+
+    customers.forEach((c) => {
+      if (c.lat === null || c.lng === null || isNaN(c.lat) || isNaN(c.lng)) return;
+
+      const isDone = c.status === 'SUDAH';
+      const orderNum = routeIndexMap[c.idpel];
+      const label = isDone ? '✓' : (orderNum ? String(orderNum) : '•');
+      const marker = L.marker([c.lat, c.lng], {
+        icon: createPinIcon(isDone ? 'done' : 'pending', label),
+        zIndexOffset: isDone ? 10 : 100
+      });
+
+      // Tooltip singkat saat hover desktop
+      marker.bindTooltip(
+        `<strong>${window.AppUtils.escapeHtml(c.nama)}</strong><br>${window.AppUtils.escapeHtml(c.idpel)} (${isDone ? 'SUDAH' : 'BELUM'})`,
+        { direction: 'top', offset: [0, -28] }
+      );
+
+      // Klik titik langsung buka kartu pelanggan & input eviden!
+      marker.on('click', () => {
+        if (onSelectCustomerCb) onSelectCustomerCb(c);
+      });
+
+      marker.addTo(markersLayer);
+      bounds.push([c.lat, c.lng]);
+
+      // Khusus Admin: jika ada data gps_input_hidden, tampilkan pin ungu + garis selisih
+      if (c.eviden && c.eviden.gps_input_hidden) {
+        const parts = c.eviden.gps_input_hidden.split(',').map(Number);
+        if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+          const gpsMarker = L.marker([parts[0], parts[1]], {
+            icon: createPinIcon('admin-gps', 'G'),
+            zIndexOffset: 50
+          });
+          gpsMarker.bindTooltip(
+            `🔒 GPS Input Biller (${window.AppUtils.escapeHtml(c.eviden.petugas_nama)})<br>IDPEL: ${window.AppUtils.escapeHtml(c.idpel)} • Jarak: ${window.AppUtils.formatDistance(c.eviden.jarak_dari_pelanggan_m)}`,
+            { direction: 'top', offset: [0, -22] }
+          );
+          gpsMarker.on('click', () => {
+            if (onSelectCustomerCb) onSelectCustomerCb(c);
+          });
+          gpsMarker.addTo(adminGpsLayer);
+
+          L.polyline([[c.lat, c.lng], [parts[0], parts[1]]], {
+            color: '#7c3aed',
+            weight: 2,
+            dashArray: '5, 6',
+            opacity: 0.75
+          }).addTo(adminGpsLayer);
+        }
+      }
+    });
+
+    if (fitToBounds && bounds.length > 0) {
+      map.fitBounds(bounds, { padding: [38, 38], maxZoom: 16 });
+    }
+  }
+
+  function setUserLocation(lat, lng, pan = false) {
+    if (!map || lat === null || lng === null) return;
+    if (userMarker) {
+      userMarker.setLatLng([lat, lng]);
+    } else {
+      userMarker = L.marker([lat, lng], {
+        icon: L.divIcon({
+          className: '',
+          html: '<div class="user-pulse-dot"></div>',
+          iconSize: [18, 18],
+          iconAnchor: [9, 9]
+        }),
+        zIndexOffset: 500
+      }).addTo(map);
+      userMarker.bindTooltip('Posisi Anda Sekarang', { direction: 'top' });
+    }
+    if (pan) {
+      map.setView([lat, lng], 16, { animate: true });
+    }
+  }
+
+  function drawRoute(coords, isRoad = true) {
+    if (!map || !routeLayer) return;
+    routeLayer.clearLayers();
+    if (!coords || coords.length < 2) return;
+
+    // Garis luar putih untuk kontras di peta satelit/jalan
+    L.polyline(coords, {
+      color: '#ffffff',
+      weight: 7,
+      opacity: 0.85
+    }).addTo(routeLayer);
+
+    const line = L.polyline(coords, {
+      color: '#0284c7',
+      weight: 4.5,
+      opacity: 0.95,
+      dashArray: isRoad ? null : '8, 8'
+    }).addTo(routeLayer);
+
+    map.fitBounds(line.getBounds(), { padding: [42, 42], maxZoom: 16 });
+  }
+
+  function clearRoute() {
+    if (routeLayer) routeLayer.clearLayers();
+  }
+
+  function focusPoint(lat, lng, zoom = 17) {
+    if (!map || lat === null || lng === null) return;
+    map.setView([lat, lng], zoom, { animate: true });
+  }
+
+  return {
+    init,
+    invalidate,
+    toggleTileLayer,
+    renderCustomers,
+    setUserLocation,
+    drawRoute,
+    clearRoute,
+    focusPoint
+  };
+})();

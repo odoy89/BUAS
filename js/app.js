@@ -1,0 +1,1001 @@
+/**
+ * CONTROLLER UTAMA APLIKASI BILLER TO
+ */
+(function () {
+  const $ = (id) => document.getElementById(id);
+
+  const state = {
+    session: null,
+    customers: [],
+    reports: [],
+    activeTab: 'map',
+    filterStatus: 'ALL',
+    searchQuery: '',
+    sortNearest: false,
+    userLocation: null, // { lat, lng, accuracy }
+    activeRoute: [],    // ordered pending customers
+    routeIndexMap: {},  // { idpel: 1, 2, ... }
+    selectedCustomer: null,
+    pendingPhotos: {
+      eviden: null,
+      rumah: null
+    },
+    hiddenCaptureGps: null,
+    parsedCsvItems: []
+  };
+
+  // ==================== INISIALISASI ====================
+  document.addEventListener('DOMContentLoaded', () => {
+    registerServiceWorker();
+    initLoginUI();
+    bindGlobalEvents();
+
+    const existing = AppApi.getSession();
+    if (existing) {
+      enterApp(existing);
+    }
+  });
+
+  function registerServiceWorker() {
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  }
+
+  function initLoginUI() {
+    if (AppApi.isDemoMode()) {
+      $('demo-banner').classList.remove('hidden');
+      $('demo-quick-login').classList.remove('hidden');
+    }
+
+    document.querySelectorAll('[data-demo-user]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        $('login-username').value = btn.dataset.demoUser;
+        $('login-password').value = btn.dataset.demoPass;
+        $('login-form').requestSubmit();
+      });
+    });
+
+    $('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = $('login-error');
+      const btn = $('btn-login');
+      errEl.classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Memeriksa akun...';
+
+      try {
+        const res = await AppApi.request('login', {
+          username: $('login-username').value.trim(),
+          password: $('login-password').value
+        });
+        if (!res.ok) {
+          errEl.textContent = res.error || 'Login gagal.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        const sess = { token: res.token, user: res.user, expiresAt: res.expiresAt };
+        AppApi.saveSession(sess);
+        enterApp(sess);
+      } catch (err) {
+        errEl.textContent = err.message || 'Gagal terhubung ke server.';
+        errEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Masuk Aplikasi';
+      }
+    });
+  }
+
+  async function enterApp(session) {
+    state.session = session;
+    $('login-screen').classList.add('hidden');
+    $('app-shell').classList.remove('hidden');
+
+    // Header user info
+    $('user-name-label').textContent = session.user.nama || session.user.username;
+    const badge = $('user-role-badge');
+    badge.textContent = session.user.role === 'admin' ? 'ADMIN' : 'BILLER';
+    badge.classList.toggle('admin', session.user.role === 'admin');
+
+    // Tampilkan fitur khusus Admin hanya jika role === 'admin'
+    const isAdmin = session.user.role === 'admin';
+    $('nav-admin-tab').classList.toggle('hidden', !isAdmin);
+    $('legend-admin-gps').classList.toggle('hidden', !isAdmin);
+
+    // Init Peta
+    AppMap.init('map', (cust) => openCustomerModal(cust));
+    switchTab('map');
+
+    // Ambil GPS awal diam-diam untuk posisi di peta & estimasi jarak
+    refreshUserLocation(false);
+    updateQueueBadge();
+
+    // Muat data TO & Laporan
+    await loadAllData(true);
+  }
+
+  async function loadAllData(fitMap = false) {
+    try {
+      const res = await AppApi.request('getCustomers');
+      if (!res.ok) {
+        if (res.code === 'UNAUTHORIZED') {
+          logout(false);
+          return;
+        }
+        AppUtils.showToast(res.error || 'Gagal memuat data pelanggan.', 'error');
+        return;
+      }
+
+      state.customers = res.customers || [];
+      updateDashboardStats();
+      renderCustomerList();
+
+      // Jika jalur aktif, perbarui agar TO yang sudah selesai otomatis hilang dari rute
+      if (state.activeRoute.length > 0) {
+        rebuildActiveRouteQuietly();
+      } else {
+        AppMap.renderCustomers(state.customers, {}, fitMap);
+      }
+
+      if (state.session && state.session.user.role === 'admin') {
+        const repRes = await AppApi.request('getReports');
+        if (repRes.ok) {
+          state.reports = repRes.reports || [];
+          renderAdminView();
+        }
+      }
+    } catch (err) {
+      AppUtils.showToast(err.message || 'Gagal memuat data.', 'error');
+    }
+  }
+
+  async function refreshUserLocation(panMap = true) {
+    const gps = await AppUtils.getSilentGps(9000);
+    if (gps) {
+      state.userLocation = gps;
+      AppMap.setUserLocation(gps.lat, gps.lng, panMap);
+      if (state.sortNearest) renderCustomerList();
+    } else if (panMap) {
+      AppUtils.showToast('GPS belum aktif / izin lokasi ditolak browser.', 'warn');
+    }
+    return gps;
+  }
+
+  // ==================== NAVIGASI & EVENTS ====================
+  function bindGlobalEvents() {
+    // Bottom nav tabs
+    document.querySelectorAll('.nav-item').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // Topbar buttons
+    $('btn-refresh').addEventListener('click', async () => {
+      AppUtils.showToast('Memuat ulang data...', 'info', 1400);
+      await loadAllData(false);
+    });
+    $('btn-logout').addEventListener('click', () => logout(true));
+    $('btn-queue-sync').addEventListener('click', syncOfflineQueue);
+
+    // Auto sync ketika HP kembali online
+    window.addEventListener('online', () => {
+      if (AppUtils.getQueue().length > 0 && state.session) {
+        AppUtils.showToast('Sinyal kembali! Mengirim antrean eviden...', 'info');
+        syncOfflineQueue();
+      }
+    });
+
+    // Map FAB controls
+    $('btn-build-route').addEventListener('click', buildNearestRoute);
+    $('btn-clear-route').addEventListener('click', clearRoute);
+    $('btn-my-location').addEventListener('click', () => refreshUserLocation(true));
+    $('btn-toggle-layer').addEventListener('click', () => {
+      const sat = AppMap.toggleTileLayer();
+      AppUtils.showToast(sat ? 'Tampilan Peta Satelit' : 'Tampilan Peta Jalan', 'info', 1400);
+    });
+    $('btn-toggle-route-list').addEventListener('click', () => {
+      const panel = $('route-panel');
+      panel.classList.toggle('collapsed');
+      $('btn-toggle-route-list').textContent = panel.classList.contains('collapsed') ? '▼' : '▲';
+    });
+    $('btn-open-gmaps-multi').addEventListener('click', () => {
+      if (!state.activeRoute.length) return;
+      const url = AppUtils.buildMultiStopGmapsUrl(state.userLocation, state.activeRoute);
+      window.open(url, '_blank', 'noopener');
+    });
+
+    // List filters & search
+    $('search-input').addEventListener('input', (e) => {
+      state.searchQuery = e.target.value.trim().toLowerCase();
+      renderCustomerList();
+    });
+    document.querySelectorAll('.filter-chips .chip[data-filter]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.filter-chips .chip[data-filter]').forEach((c) => c.classList.remove('active'));
+        chip.classList.add('active');
+        state.filterStatus = chip.dataset.filter;
+        renderCustomerList();
+      });
+    });
+    $('btn-sort-nearest').addEventListener('click', async () => {
+      state.sortNearest = !state.sortNearest;
+      $('btn-sort-nearest').classList.toggle('active', state.sortNearest);
+      if (state.sortNearest && !state.userLocation) {
+        await refreshUserLocation(false);
+      }
+      renderCustomerList();
+    });
+
+    // Customer Modal events
+    $('btn-close-modal').addEventListener('click', closeCustomerModal);
+    $('customer-modal').addEventListener('click', (e) => {
+      if (e.target === $('customer-modal')) closeCustomerModal();
+    });
+    $('btn-focus-on-map').addEventListener('click', () => {
+      const c = state.selectedCustomer;
+      if (!c) return;
+      closeCustomerModal();
+      switchTab('map');
+      AppMap.focusPoint(c.lat, c.lng, 18);
+    });
+    $('btn-show-reinput').addEventListener('click', () => {
+      $('eviden-form').classList.remove('hidden');
+      $('btn-show-reinput').classList.add('hidden');
+    });
+
+    // Photo capture handlers (kompres otomatis + watermark)
+    $('input-foto-eviden').addEventListener('change', (e) => handlePhotoInput(e, 'eviden'));
+    $('input-foto-rumah').addEventListener('change', (e) => handlePhotoInput(e, 'rumah'));
+    $('eviden-form').addEventListener('submit', handleEvidenSubmit);
+
+    // Lightbox zoom gambar
+    document.addEventListener('click', (e) => {
+      if (e.target.classList && e.target.classList.contains('zoomable-img') && e.target.src) {
+        $('lightbox-img').src = e.target.src;
+        $('lightbox-caption').textContent = e.target.alt || '';
+        $('lightbox').classList.remove('hidden');
+      }
+    });
+    $('btn-close-lightbox').addEventListener('click', () => $('lightbox').classList.add('hidden'));
+    $('lightbox').addEventListener('click', (e) => {
+      if (e.target === $('lightbox')) $('lightbox').classList.add('hidden');
+    });
+
+    // Admin actions
+    $('btn-export-csv').addEventListener('click', () => {
+      if (!state.reports.length) {
+        AppUtils.showToast('Belum ada data laporan untuk di-export.', 'warn');
+        return;
+      }
+      AppUtils.exportReportsToCsv(state.reports);
+      AppUtils.showToast('File laporan Excel (CSV) berhasil diunduh.', 'success');
+    });
+    $('admin-filter-officer').addEventListener('change', renderAdminReportsList);
+    $('admin-filter-distance').addEventListener('change', renderAdminReportsList);
+
+    // Modal Import TO (Admin)
+    $('btn-open-import').addEventListener('click', () => $('import-modal').classList.remove('hidden'));
+    $('btn-close-import').addEventListener('click', () => $('import-modal').classList.add('hidden'));
+    document.querySelectorAll('[data-imp-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-imp-tab]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const isCsv = btn.dataset.impTab === 'csv';
+        $('single-to-form').classList.toggle('hidden', isCsv);
+        $('csv-import-pane').classList.toggle('hidden', !isCsv);
+      });
+    });
+    $('single-to-form').addEventListener('submit', handleSingleToSubmit);
+    $('input-csv-file').addEventListener('change', handleCsvFileSelect);
+    $('btn-run-csv-import').addEventListener('click', handleCsvImportSubmit);
+
+    // Modal Tambah User (Admin)
+    $('btn-open-user-modal').addEventListener('click', () => $('user-modal').classList.remove('hidden'));
+    $('btn-close-user').addEventListener('click', () => $('user-modal').classList.add('hidden'));
+    $('create-user-form').addEventListener('submit', handleCreateUserSubmit);
+  }
+
+  function switchTab(tab) {
+    state.activeTab = tab;
+    document.querySelectorAll('.nav-item').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === tab);
+    });
+    document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+    const target = $('view-' + tab);
+    if (target) target.classList.add('active');
+
+    if (tab === 'map') {
+      AppMap.invalidate();
+    } else if (tab === 'admin') {
+      renderAdminView();
+    }
+  }
+
+  async function logout(callServer = true) {
+    if (callServer && state.session) {
+      AppApi.request('logout').catch(() => {});
+    }
+    AppApi.clearSession();
+    state.session = null;
+    state.customers = [];
+    state.reports = [];
+    state.activeRoute = [];
+    state.routeIndexMap = {};
+    clearRoute();
+    $('app-shell').classList.add('hidden');
+    $('login-screen').classList.remove('hidden');
+    $('login-password').value = '';
+  }
+
+  // ==================== DASHBOARD & DAFTAR TO ====================
+  function updateDashboardStats() {
+    const total = state.customers.length;
+    const done = state.customers.filter((c) => c.status === 'SUDAH').length;
+    const pending = total - done;
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+
+    $('map-stat-total').textContent = total;
+    $('map-stat-done').textContent = done;
+    $('map-stat-pending').textContent = pending;
+
+    $('stat-total').textContent = total;
+    $('stat-done').textContent = done;
+    $('stat-pending').textContent = pending;
+    $('dash-percent').textContent = pct + '%';
+    $('dash-progress-bar').style.width = pct + '%';
+    $('dash-subtitle').textContent =
+      state.session && state.session.user.role === 'admin'
+        ? 'Total seluruh TO gabungan semua biller'
+        : `Target Operasi Petugas: ${state.session ? state.session.user.nama : '-'}`;
+  }
+
+  function renderCustomerList() {
+    const container = $('customer-list');
+    const q = state.searchQuery;
+
+    let items = state.customers.filter((c) => {
+      if (state.filterStatus !== 'ALL' && c.status !== state.filterStatus) return false;
+      if (q) {
+        const hay = `${c.idpel} ${c.nama} ${c.alamat} ${c.tarif}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    // Hitung jarak dari posisi biller (jika GPS tersedia)
+    const enriched = items.map((c) => {
+      const dist = state.userLocation
+        ? AppUtils.haversineMeters(state.userLocation.lat, state.userLocation.lng, c.lat, c.lng)
+        : null;
+      return { ...c, _dist: dist };
+    });
+
+    if (state.sortNearest && state.userLocation) {
+      enriched.sort((a, b) => (a._dist == null ? Infinity : a._dist) - (b._dist == null ? Infinity : b._dist));
+    } else {
+      // Default: BELUM di atas agar biller fokus ke sisa pekerjaan
+      enriched.sort((a, b) => (a.status === 'SUDAH' ? 1 : 0) - (b.status === 'SUDAH' ? 1 : 0));
+    }
+
+    if (!enriched.length) {
+      container.innerHTML = `<div class="empty-state">Tidak ada data pelanggan yang sesuai filter.</div>`;
+      return;
+    }
+
+    container.innerHTML = enriched
+      .map((c) => {
+        const isDone = c.status === 'SUDAH';
+        const distBadge = c._dist != null ? `<span class="meta-tag dist">📍 ${AppUtils.formatDistance(c._dist)}</span>` : '';
+        const orderBadge = state.routeIndexMap[c.idpel]
+          ? `<span class="meta-tag" style="background:#fee2e2;color:#b91c1c;">Urutan #${state.routeIndexMap[c.idpel]}</span>`
+          : '';
+        return `
+          <div class="cust-card ${isDone ? 'is-done' : ''}" data-open-idpel="${AppUtils.escapeHtml(c.idpel)}">
+            <div class="cust-card-top">
+              <div>
+                <div class="cust-name">${AppUtils.escapeHtml(c.nama)}</div>
+                <div class="cust-idpel">${AppUtils.escapeHtml(c.idpel)}</div>
+              </div>
+              <span class="status-pill ${isDone ? 'done' : 'pending'}">${isDone ? 'SUDAH' : 'BELUM'}</span>
+            </div>
+            <div class="cust-addr">${AppUtils.escapeHtml(c.alamat)}</div>
+            <div class="cust-meta-row">
+              <span class="meta-tag">${AppUtils.escapeHtml(c.tarif)} / ${AppUtils.escapeHtml(c.daya)} VA</span>
+              ${orderBadge}
+              ${distBadge}
+              ${c.eviden ? `<span class="meta-tag">✅ ${AppUtils.escapeHtml(c.eviden.status_serah)}</span>` : ''}
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    container.querySelectorAll('[data-open-idpel]').forEach((card) => {
+      card.addEventListener('click', () => {
+        const cust = state.customers.find((x) => x.idpel === card.dataset.openIdpel);
+        if (cust) openCustomerModal(cust);
+      });
+    });
+  }
+
+  // ==================== JALUR PETA TO TERDEKAT / SEARAH JALAN ====================
+  async function buildNearestRoute() {
+    const pending = state.customers.filter(
+      (c) => c.status !== 'SUDAH' && c.lat !== null && c.lng !== null && !isNaN(c.lat) && !isNaN(c.lng)
+    );
+    if (!pending.length) {
+      AppUtils.showToast('Semua TO sudah selesai diisi!', 'success');
+      clearRoute();
+      return;
+    }
+
+    const btn = $('btn-build-route');
+    btn.disabled = true;
+    btn.textContent = '⏳ Menyusun jalur...';
+
+    try {
+      // Coba ambil posisi GPS biller terbaru sebagai titik awal
+      if (!state.userLocation) {
+        await refreshUserLocation(false);
+      }
+      const startLat = state.userLocation ? state.userLocation.lat : null;
+      const startLng = state.userLocation ? state.userLocation.lng : null;
+
+      const ordered = AppUtils.optimizeRouteOrder(startLat, startLng, pending);
+      state.activeRoute = ordered;
+      state.routeIndexMap = {};
+      ordered.forEach((c, idx) => {
+        state.routeIndexMap[c.idpel] = idx + 1;
+      });
+
+      // Render ulang pin dengan nomor urut 1, 2, 3...
+      AppMap.renderCustomers(state.customers, state.routeIndexMap, false);
+      renderCustomerList();
+
+      // Hitung jalur jalan raya searah via OSRM
+      const waypoints = [];
+      if (state.userLocation) {
+        waypoints.push({ lat: state.userLocation.lat, lng: state.userLocation.lng });
+      }
+      ordered.forEach((c) => waypoints.push({ lat: c.lat, lng: c.lng }));
+
+      const routeRes = await AppUtils.fetchOsrmRoadRoute(waypoints);
+      AppMap.drawRoute(routeRes.coords, routeRes.isRoad);
+
+      // Tampilkan panel urutan TO
+      $('btn-clear-route').classList.remove('hidden');
+      $('route-panel').classList.remove('hidden');
+      const mins = Math.max(1, Math.round((routeRes.durationSec || 0) / 60));
+      $('route-summary-text').textContent = `${ordered.length} TO tersisa • Total ${AppUtils.formatDistance(routeRes.distanceM)} (~${mins} menit)`;
+
+      renderRouteStopsList(ordered);
+      AppUtils.showToast(`Jalur ${ordered.length} TO terdekat siap digunakan!`, 'success');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '🧭 Jalur TO Terdekat';
+    }
+  }
+
+  async function rebuildActiveRouteQuietly() {
+    const pending = state.customers.filter((c) => c.status !== 'SUDAH' && c.lat !== null && c.lng !== null);
+    if (!pending.length) {
+      clearRoute();
+      return;
+    }
+    const startLat = state.userLocation ? state.userLocation.lat : null;
+    const startLng = state.userLocation ? state.userLocation.lng : null;
+    const ordered = AppUtils.optimizeRouteOrder(startLat, startLng, pending);
+    state.activeRoute = ordered;
+    state.routeIndexMap = {};
+    ordered.forEach((c, idx) => (state.routeIndexMap[c.idpel] = idx + 1));
+
+    AppMap.renderCustomers(state.customers, state.routeIndexMap, false);
+    const waypoints = state.userLocation ? [{ lat: state.userLocation.lat, lng: state.userLocation.lng }] : [];
+    ordered.forEach((c) => waypoints.push({ lat: c.lat, lng: c.lng }));
+    const routeRes = await AppUtils.fetchOsrmRoadRoute(waypoints);
+    AppMap.drawRoute(routeRes.coords, routeRes.isRoad);
+    renderRouteStopsList(ordered);
+  }
+
+  function renderRouteStopsList(ordered) {
+    const listEl = $('route-stops-list');
+    listEl.innerHTML = ordered
+      .map((c, idx) => {
+        const prevLat = idx === 0
+          ? (state.userLocation ? state.userLocation.lat : null)
+          : ordered[idx - 1].lat;
+        const prevLng = idx === 0
+          ? (state.userLocation ? state.userLocation.lng : null)
+          : ordered[idx - 1].lng;
+        const segDist = prevLat !== null ? AppUtils.haversineMeters(prevLat, prevLng, c.lat, c.lng) : null;
+
+        return `
+          <div class="route-stop-item" data-stop-idpel="${AppUtils.escapeHtml(c.idpel)}">
+            <div class="route-stop-num">${idx + 1}</div>
+            <div class="route-stop-info">
+              <strong>${AppUtils.escapeHtml(c.nama)} (${AppUtils.escapeHtml(c.idpel)})</strong>
+              <span>${AppUtils.escapeHtml(c.alamat)}${segDist != null ? ' • +' + AppUtils.formatDistance(segDist) : ''}</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-primary">Input</button>
+          </div>
+        `;
+      })
+      .join('');
+
+    listEl.querySelectorAll('[data-stop-idpel]').forEach((row) => {
+      row.addEventListener('click', () => {
+        const cust = state.customers.find((x) => x.idpel === row.dataset.stopIdpel);
+        if (cust) {
+          AppMap.focusPoint(cust.lat, cust.lng, 17);
+          openCustomerModal(cust);
+        }
+      });
+    });
+  }
+
+  function clearRoute() {
+    state.activeRoute = [];
+    state.routeIndexMap = {};
+    AppMap.clearRoute();
+    AppMap.renderCustomers(state.customers, {}, false);
+    $('route-panel').classList.add('hidden');
+    $('btn-clear-route').classList.add('hidden');
+    renderCustomerList();
+  }
+
+  // ==================== MODAL DETAIL PELANGGAN & INPUT EVIDEN ====================
+  function openCustomerModal(cust) {
+    state.selectedCustomer = cust;
+    state.pendingPhotos = { eviden: null, rumah: null };
+    state.hiddenCaptureGps = null;
+
+    // Diam-diam tangkap GPS aktual saat modal dibuka (tidak ditampilkan di UI biller!)
+    AppUtils.getSilentGps(10000).then((gps) => {
+      if (gps) {
+        state.hiddenCaptureGps = gps;
+        state.userLocation = gps;
+        AppMap.setUserLocation(gps.lat, gps.lng, false);
+      }
+    });
+
+    const isDone = cust.status === 'SUDAH';
+    const isAdmin = state.session && state.session.user.role === 'admin';
+
+    const pill = $('modal-status-pill');
+    pill.textContent = isDone ? 'SUDAH DIISI' : 'BELUM DIISI';
+    pill.className = 'status-pill ' + (isDone ? 'done' : 'pending');
+
+    $('modal-cust-name').textContent = cust.nama || '-';
+    $('modal-cust-idpel').textContent = 'IDPEL: ' + cust.idpel;
+    $('modal-cust-tarif').textContent = `${cust.tarif || '-'} / ${cust.daya || 0} VA`;
+    $('modal-cust-assigned').textContent = cust.petugas_assigned || 'Semua Biller';
+    $('modal-cust-alamat').textContent = cust.alamat || '-';
+    $('modal-gmaps-link').href = AppUtils.buildSingleGmapsUrl(cust.lat, cust.lng);
+
+    // Foto referensi pelanggan (Foto kWh & Foto Bangunan)
+    setOptionalImage($('modal-foto-kwh'), $('modal-foto-kwh-empty'), cust.foto_kwh, `Foto kWh - ${cust.idpel}`);
+    setOptionalImage($('modal-foto-bangunan'), $('modal-foto-bangunan-empty'), cust.foto_bangunan, `Foto Bangunan - ${cust.nama}`);
+
+    // Reset form input eviden
+    $('eviden-form').reset();
+    $('input-petugas-readonly').value = `${state.session.user.nama} (${state.session.user.username})`;
+    $('eviden-error').classList.add('hidden');
+    resetPhotoPreview('eviden');
+    resetPhotoPreview('rumah');
+
+    // Jika sudah ada data eviden tercatat
+    if (isDone && cust.eviden) {
+      $('recorded-eviden-box').classList.remove('hidden');
+      $('rec-waktu').textContent = cust.eviden.waktu_input || '-';
+      $('rec-status').textContent = cust.eviden.status_serah || '-';
+      $('rec-petugas').textContent = `${cust.eviden.petugas_nama || cust.eviden.petugas_username || '-'}`;
+      $('rec-ket').textContent = cust.eviden.keterangan || '-';
+      $('rec-foto-eviden').src = cust.eviden.foto_eviden_url || '';
+      $('rec-foto-rumah').src = cust.eviden.foto_rumah_url || '';
+
+      // Blok GPS Hidden HANYA tampil untuk Administrator!
+      if (isAdmin && cust.eviden.gps_input_hidden) {
+        $('rec-admin-gps-box').classList.remove('hidden');
+        $('rec-hidden-gps').textContent = cust.eviden.gps_input_hidden;
+        const j = cust.eviden.jarak_dari_pelanggan_m;
+        const warnM = window.APP_CONFIG.ADMIN_DISTANCE_WARN_METERS || 100;
+        $('rec-jarak-badge').innerHTML =
+          j != null
+            ? `<span class="status-pill ${j > warnM ? 'warn' : 'done'}">${AppUtils.formatDistance(j)} ${j > warnM ? '(Jauh!)' : '(Sesuai)'}</span>`
+            : '-';
+        const [gLat, gLng] = cust.eviden.gps_input_hidden.split(',').map(Number);
+        $('rec-hidden-gmaps-link').href = AppUtils.buildSingleGmapsUrl(gLat, gLng);
+      } else {
+        $('rec-admin-gps-box').classList.add('hidden');
+      }
+
+      // Sembunyikan form dulu agar rapi; biller bisa klik "Input Ulang" jika perlu revisi
+      $('eviden-form').classList.add('hidden');
+      $('btn-show-reinput').classList.remove('hidden');
+    } else {
+      $('recorded-eviden-box').classList.add('hidden');
+      $('eviden-form').classList.remove('hidden');
+    }
+
+    $('customer-modal').classList.remove('hidden');
+  }
+
+  function closeCustomerModal() {
+    $('customer-modal').classList.add('hidden');
+    state.selectedCustomer = null;
+  }
+
+  function setOptionalImage(imgEl, emptyEl, src, altText) {
+    if (src) {
+      imgEl.src = src;
+      imgEl.alt = altText;
+      imgEl.classList.remove('hidden');
+      emptyEl.classList.add('hidden');
+    } else {
+      imgEl.removeAttribute('src');
+      imgEl.classList.add('hidden');
+      emptyEl.classList.remove('hidden');
+    }
+  }
+
+  function resetPhotoPreview(kind) {
+    $(`preview-${kind}-wrap`).classList.add('hidden');
+    $(`placeholder-${kind}`).classList.remove('hidden');
+    $(`preview-${kind}-img`).removeAttribute('src');
+  }
+
+  async function handlePhotoInput(event, kind) {
+    const file = event.target.files && event.target.files[0];
+    if (!file || !state.selectedCustomer) return;
+
+    try {
+      const label = kind === 'eviden' ? 'EVIDEN ANTAR SURAT' : 'FOTO RUMAH';
+      const compressed = await AppUtils.compressAndWatermarkImage(file, {
+        label,
+        idpel: state.selectedCustomer.idpel,
+        petugas: state.session.user.nama,
+        waktu: AppUtils.formatNowIndo()
+      });
+      state.pendingPhotos[kind] = compressed;
+      $(`preview-${kind}-img`).src = compressed;
+      $(`preview-${kind}-wrap`).classList.remove('hidden');
+      $(`placeholder-${kind}`).classList.add('hidden');
+    } catch (err) {
+      AppUtils.showToast(err.message || 'Gagal memproses foto.', 'error');
+    }
+  }
+
+  async function handleEvidenSubmit(e) {
+    e.preventDefault();
+    const cust = state.selectedCustomer;
+    if (!cust) return;
+
+    const errEl = $('eviden-error');
+    errEl.classList.add('hidden');
+
+    const statusSerah = $('input-status-serah').value;
+    const keterangan = $('input-keterangan').value.trim();
+
+    if (!state.pendingPhotos.eviden) {
+      errEl.textContent = 'Mohon ambil Foto Eviden Antar Surat terlebih dahulu.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+    if (!state.pendingPhotos.rumah) {
+      errEl.textContent = 'Mohon ambil Foto Rumah terlebih dahulu.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+    if (!statusSerah) {
+      errEl.textContent = 'Mohon pilih Status Penyerahan Surat.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    const btn = $('btn-submit-eviden');
+    btn.disabled = true;
+    btn.textContent = '⏳ Menyimpan eviden...';
+
+    try {
+      // Ambil GPS diam-diam paling baru saat tombol simpan ditekan
+      const freshGps = (await AppUtils.getSilentGps(5000)) || state.hiddenCaptureGps || state.userLocation;
+
+      const payload = {
+        idpel: cust.idpel,
+        status_serah: statusSerah,
+        keterangan: keterangan,
+        foto_eviden_base64: state.pendingPhotos.eviden,
+        foto_rumah_base64: state.pendingPhotos.rumah,
+        hidden_lat: freshGps ? freshGps.lat : null,
+        hidden_lng: freshGps ? freshGps.lng : null,
+        hidden_accuracy: freshGps ? freshGps.accuracy : null
+      };
+
+      const res = await AppApi.request('submitEviden', payload);
+
+      if (!res.ok) {
+        if (res.code === 'BUSY') {
+          AppUtils.enqueueEviden(payload);
+          updateQueueBadge();
+          AppUtils.showToast('Server sedang ramai. Data diamankan di antrean HP & siap dikirim ulang.', 'warn', 4500);
+          closeCustomerModal();
+          return;
+        }
+        errEl.textContent = res.error || 'Gagal menyimpan eviden.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      // Berhasil tersimpan -> perbarui state lokal & tampilan peta langsung!
+      AppUtils.removeQueuedByIdpel(cust.idpel);
+      updateQueueBadge();
+      AppUtils.showToast(`✅ Eviden ${cust.nama} berhasil tersimpan!`, 'success');
+      closeCustomerModal();
+      await loadAllData(false);
+    } catch (err) {
+      // Gagal jaringan / sinyal putus -> simpan otomatis di antrean offline HP!
+      const fallbackGps = state.hiddenCaptureGps || state.userLocation;
+      AppUtils.enqueueEviden({
+        idpel: cust.idpel,
+        status_serah: statusSerah,
+        keterangan: keterangan,
+        foto_eviden_base64: state.pendingPhotos.eviden,
+        foto_rumah_base64: state.pendingPhotos.rumah,
+        hidden_lat: fallbackGps ? fallbackGps.lat : null,
+        hidden_lng: fallbackGps ? fallbackGps.lng : null,
+        hidden_accuracy: fallbackGps ? fallbackGps.accuracy : null
+      });
+      updateQueueBadge();
+      AppUtils.showToast('Sinyal terputus! Eviden tersimpan aman di antrean HP (klik 📤 saat sinyal ada).', 'warn', 5000);
+      closeCustomerModal();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✅ Simpan Eviden';
+    }
+  }
+
+  function updateQueueBadge() {
+    const count = AppUtils.getQueue().length;
+    $('queue-count').textContent = count;
+    $('btn-queue-sync').classList.toggle('hidden', count === 0);
+  }
+
+  async function syncOfflineQueue() {
+    const queue = AppUtils.getQueue();
+    if (!queue.length) return;
+    AppUtils.showToast(`Mengirim ${queue.length} antrean eviden...`, 'info', 2000);
+
+    let sent = 0;
+    for (const item of queue) {
+      try {
+        const res = await AppApi.request('submitEviden', item);
+        if (res.ok) {
+          AppUtils.removeQueuedByIdpel(item.idpel);
+          sent++;
+        }
+      } catch (_) {
+        break;
+      }
+    }
+    updateQueueBadge();
+    if (sent > 0) {
+      AppUtils.showToast(`✅ ${sent} antrean eviden berhasil terkirim!`, 'success');
+      await loadAllData(false);
+    } else {
+      AppUtils.showToast('Masih gagal mengirim antrean. Cek koneksi internet.', 'warn');
+    }
+  }
+
+  // ==================== PANEL ADMINISTRATOR ====================
+  function renderAdminView() {
+    if (!state.session || state.session.user.role !== 'admin') return;
+
+    // 1. Rekap Per Petugas
+    const byOfficer = {};
+    state.customers.forEach((c) => {
+      const key = c.petugas_assigned || '(belum ditentukan)';
+      if (!byOfficer[key]) byOfficer[key] = { total: 0, done: 0 };
+      byOfficer[key].total++;
+      if (c.status === 'SUDAH') byOfficer[key].done++;
+    });
+
+    const officerGrid = $('admin-officer-summary');
+    officerGrid.innerHTML = Object.keys(byOfficer)
+      .sort()
+      .map((u) => {
+        const o = byOfficer[u];
+        const pct = o.total ? Math.round((o.done / o.total) * 100) : 0;
+        return `
+          <div class="officer-card">
+            <strong>👷 ${AppUtils.escapeHtml(u)}</strong>
+            <div class="officer-nums">Sudah: <b>${o.done}</b> • Belum: <b>${o.total - o.done}</b> • Total: <b>${o.total}</b> (${pct}%)</div>
+            <div class="progress-track" style="margin:0;background:#e2e8f0;height:6px;">
+              <div class="progress-fill" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join('') || '<div class="muted-text">Belum ada data TO.</div>';
+
+    // 2. Dropdown filter petugas di laporan
+    const sel = $('admin-filter-officer');
+    const prevVal = sel.value;
+    const uniqueOfficers = [...new Set(state.reports.map((r) => r.petugas_username).filter(Boolean))].sort();
+    sel.innerHTML = `<option value="ALL">Semua Petugas</option>` +
+      uniqueOfficers.map((u) => `<option value="${AppUtils.escapeHtml(u)}">${AppUtils.escapeHtml(u)}</option>`).join('');
+    if (uniqueOfficers.includes(prevVal)) sel.value = prevVal;
+
+    renderAdminReportsList();
+  }
+
+  function renderAdminReportsList() {
+    const listEl = $('admin-report-list');
+    const officerFilter = $('admin-filter-officer').value;
+    const distFilter = $('admin-filter-distance').value;
+    const warnLimit = window.APP_CONFIG.ADMIN_DISTANCE_WARN_METERS || 100;
+
+    const filtered = state.reports.filter((r) => {
+      if (officerFilter !== 'ALL' && r.petugas_username !== officerFilter) return false;
+      if (distFilter === 'WARN' && !(r.jarak_dari_pelanggan_m != null && r.jarak_dari_pelanggan_m > warnLimit)) return false;
+      if (distFilter === 'OK' && !(r.jarak_dari_pelanggan_m != null && r.jarak_dari_pelanggan_m <= warnLimit)) return false;
+      return true;
+    });
+
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="empty-state">Belum ada laporan eviden yang cocok.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered
+      .map((r) => {
+        const isWarn = r.jarak_dari_pelanggan_m != null && r.jarak_dari_pelanggan_m > warnLimit;
+        const distBadge =
+          r.jarak_dari_pelanggan_m != null
+            ? `<span class="status-pill ${isWarn ? 'warn' : 'done'}">${isWarn ? '⚠️ ' : '✅ '}${AppUtils.formatDistance(r.jarak_dari_pelanggan_m)}</span>`
+            : `<span class="status-pill">GPS N/A</span>`;
+
+        const hiddenCoords = (r.gps_input_hidden || '').split(',').map(Number);
+        const hiddenLink =
+          hiddenCoords.length === 2 && !isNaN(hiddenCoords[0])
+            ? `<a href="${AppUtils.buildSingleGmapsUrl(hiddenCoords[0], hiddenCoords[1])}" target="_blank" rel="noopener" class="link-inline">Buka Maps ↗</a>`
+            : '';
+
+        return `
+          <div class="report-card ${isWarn ? 'warn-border' : ''}">
+            <div class="report-card-top">
+              <div>
+                <strong>${AppUtils.escapeHtml(r.nama)}</strong>
+                <div class="cust-idpel">${AppUtils.escapeHtml(r.idpel)} • ${AppUtils.escapeHtml(r.tarif)}/${AppUtils.escapeHtml(r.daya)} VA</div>
+                <div class="muted-text">${AppUtils.escapeHtml(r.alamat)}</div>
+              </div>
+              ${distBadge}
+            </div>
+
+            <div class="recorded-meta">
+              <div><span class="k">Waktu Input:</span> <strong>${AppUtils.escapeHtml(r.waktu_input)}</strong></div>
+              <div><span class="k">Petugas:</span> <strong>${AppUtils.escapeHtml(r.petugas_nama)} (${AppUtils.escapeHtml(r.petugas_username)})</strong></div>
+              <div><span class="k">Status Serah:</span> <strong>${AppUtils.escapeHtml(r.status_serah)}</strong></div>
+              <div><span class="k">Keterangan:</span> ${AppUtils.escapeHtml(r.keterangan || '-')}</div>
+            </div>
+
+            <div class="report-coords">
+              <div>
+                <div class="muted-text">📍 Maps Pelanggan</div>
+                <code>${AppUtils.escapeHtml(r.gps_pelanggan || '-')}</code>
+              </div>
+              <div>
+                <div class="muted-text">🔒 Maps Saat Input (Hidden) ${hiddenLink}</div>
+                <code>${AppUtils.escapeHtml(r.gps_input_hidden || 'Tidak terekam')}</code>
+              </div>
+            </div>
+
+            <div class="ref-photos">
+              <div class="ref-photo-box">
+                <div class="ref-photo-lbl">Foto Eviden Antar Surat</div>
+                <img src="${AppUtils.escapeHtml(r.foto_eviden_url)}" class="zoomable-img" alt="Eviden ${AppUtils.escapeHtml(r.idpel)}" />
+              </div>
+              <div class="ref-photo-box">
+                <div class="ref-photo-lbl">Foto Rumah</div>
+                <img src="${AppUtils.escapeHtml(r.foto_rumah_url)}" class="zoomable-img" alt="Rumah ${AppUtils.escapeHtml(r.idpel)}" />
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  // ==================== ADMIN: IMPORT TO & TAMBAH USER ====================
+  async function handleSingleToSubmit(e) {
+    e.preventDefault();
+    const item = {
+      idpel: $('add-idpel').value.trim(),
+      nama: $('add-nama').value.trim(),
+      tarif: $('add-tarif').value.trim(),
+      daya: Number($('add-daya').value) || 0,
+      alamat: $('add-alamat').value.trim(),
+      lat: Number($('add-lat').value),
+      lng: Number($('add-lng').value),
+      foto_kwh: $('add-foto-kwh').value.trim(),
+      foto_bangunan: $('add-foto-bangunan').value.trim(),
+      petugas_assigned: $('add-assigned').value.trim().toLowerCase()
+    };
+
+    try {
+      const res = await AppApi.request('importCustomers', { customers: [item] });
+      if (!res.ok) {
+        AppUtils.showToast(res.error || 'Gagal menambah TO.', 'error');
+        return;
+      }
+      if (res.added === 0) {
+        AppUtils.showToast('IDPEL sudah ada di database.', 'warn');
+        return;
+      }
+      AppUtils.showToast('✅ Data TO berhasil ditambahkan!', 'success');
+      $('single-to-form').reset();
+      $('import-modal').classList.add('hidden');
+      await loadAllData(false);
+    } catch (err) {
+      AppUtils.showToast(err.message, 'error');
+    }
+  }
+
+  function handleCsvFileSelect(e) {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      state.parsedCsvItems = AppUtils.parseCsvCustomers(ev.target.result);
+      $('csv-preview-info').textContent = `Ditemukan ${state.parsedCsvItems.length} baris data pelanggan siap diunggah.`;
+      $('btn-run-csv-import').disabled = state.parsedCsvItems.length === 0;
+    };
+    reader.readAsText(file);
+  }
+
+  async function handleCsvImportSubmit() {
+    if (!state.parsedCsvItems.length) return;
+    const btn = $('btn-run-csv-import');
+    btn.disabled = true;
+    btn.textContent = 'Mengunggah...';
+    try {
+      const res = await AppApi.request('importCustomers', { customers: state.parsedCsvItems });
+      if (!res.ok) {
+        AppUtils.showToast(res.error || 'Import CSV gagal.', 'error');
+        return;
+      }
+      AppUtils.showToast(`✅ Berhasil import ${res.added} TO (dilewati duplikat: ${res.skipped}).`, 'success', 4000);
+      state.parsedCsvItems = [];
+      $('input-csv-file').value = '';
+      $('csv-preview-info').textContent = '';
+      $('import-modal').classList.add('hidden');
+      await loadAllData(true);
+    } catch (err) {
+      AppUtils.showToast(err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Upload CSV ke Database';
+    }
+  }
+
+  async function handleCreateUserSubmit(e) {
+    e.preventDefault();
+    try {
+      const res = await AppApi.request('createUser', {
+        username: $('new-u-username').value.trim(),
+        password: $('new-u-password').value,
+        nama: $('new-u-nama').value.trim(),
+        role: $('new-u-role').value,
+        rayon: $('new-u-rayon').value.trim()
+      });
+      if (!res.ok) {
+        AppUtils.showToast(res.error || 'Gagal menambah user.', 'error');
+        return;
+      }
+      AppUtils.showToast('✅ Akun petugas berhasil dibuat!', 'success');
+      $('create-user-form').reset();
+      $('user-modal').classList.add('hidden');
+    } catch (err) {
+      AppUtils.showToast(err.message, 'error');
+    }
+  }
+})();
