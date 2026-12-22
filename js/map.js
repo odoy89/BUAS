@@ -66,15 +66,17 @@ window.AppMap = (function () {
     const cls =
       type === 'done'
         ? 'pin-done'
+        : type === 'ulang'
+        ? 'pin-ulang'
         : type === 'admin-gps'
         ? 'pin-admin-gps'
         : 'pin-pending';
     return L.divIcon({
       className: '',
       html: `<div class="pin-marker ${cls}"><span>${label}</span></div>`,
-      iconSize: [32, 32],
-      iconAnchor: [16, 32],
-      popupAnchor: [0, -32]
+      iconSize: [30, 30],
+      iconAnchor: [15, 30],
+      popupAnchor: [0, -30]
     });
   }
 
@@ -93,11 +95,13 @@ window.AppMap = (function () {
       if (c.lat === null || c.lng === null || isNaN(c.lat) || isNaN(c.lng)) return;
 
       const isDone = c.status === 'SUDAH';
+      const isUlang = c.status === 'ULANG';
       const orderNum = routeIndexMap[c.idpel];
-      const label = isDone ? '✓' : (orderNum ? String(orderNum) : '•');
+      const pinType = isDone ? 'done' : isUlang ? 'ulang' : 'pending';
+      const label = isDone ? '✓' : (orderNum ? String(orderNum) : (isUlang ? '!' : '•'));
       const marker = L.marker([c.lat, c.lng], {
-        icon: createPinIcon(isDone ? 'done' : 'pending', label),
-        zIndexOffset: isDone ? 10 : 100
+        icon: createPinIcon(pinType, label),
+        zIndexOffset: isUlang ? 180 : isDone ? 10 : 100
       });
 
       // Tooltip lengkap saat hover: Unit, IDPEL, Nama, Tarif/Daya, Jam Nyala, kWh, Status
@@ -105,11 +109,13 @@ window.AppMap = (function () {
       const tarifDaya = `${window.AppUtils.escapeHtml(c.tarif || '-')}/${window.AppUtils.escapeHtml(c.daya || 0)} VA`;
       const jnTxt = c.jam_nyala !== '' && c.jam_nyala != null ? ` • JN ${window.AppUtils.escapeHtml(c.jam_nyala)}` : '';
       const kwhTxt = c.pemakaian_kwh !== '' && c.pemakaian_kwh != null ? ` • ${window.AppUtils.escapeHtml(c.pemakaian_kwh)} kWh` : '';
-      const stColor = isDone ? '#059669' : '#dc2626';
+      const stColor = isDone ? '#059669' : isUlang ? '#111827' : '#dc2626';
+      const stLabel = isDone ? 'SUDAH DIISI' : isUlang ? 'PERIKSA ULANG (TO HITAM)' : 'BELUM DIISI';
+      const noteLine = isUlang && c.catatan_admin ? `<br><small style="color:#b45309">Catatan: ${window.AppUtils.escapeHtml(c.catatan_admin)}</small>` : '';
       marker.bindTooltip(
         `${unitLine}<strong>${window.AppUtils.escapeHtml(c.nama)}</strong><br>` +
         `<span style="font-family:monospace">${window.AppUtils.escapeHtml(c.idpel)}</span> • ${tarifDaya}${jnTxt}${kwhTxt}<br>` +
-        `<strong style="color:${stColor}">${isDone ? 'SUDAH DIISI' : 'BELUM DIISI'}</strong>`,
+        `<strong style="color:${stColor}">${stLabel}</strong>${noteLine}`,
         { direction: 'top', offset: [0, -28] }
       );
 

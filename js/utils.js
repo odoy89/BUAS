@@ -378,6 +378,7 @@ window.AppUtils = (function () {
     const headers = [
       'ID Laporan',
       'Waktu Input',
+      'Kunjungan Ke',
       'Unit',
       'IDPEL',
       'Nama Pelanggan',
@@ -403,6 +404,7 @@ window.AppUtils = (function () {
     const rows = reports.map((r) => [
       r.id_laporan,
       r.waktu_input,
+      r.kunjungan_ke || 1,
       r.unit || '',
       r.idpel,
       r.nama,

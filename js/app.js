@@ -519,12 +519,18 @@
     const scoped = getUnitFilteredCustomers();
     const total = scoped.length;
     const done = scoped.filter((c) => c.status === 'SUDAH').length;
+    const ulang = scoped.filter((c) => c.status === 'ULANG').length;
     const pending = total - done;
     const pct = total > 0 ? Math.round((done / total) * 100) : 0;
 
     $('map-stat-total').textContent = total;
     $('map-stat-done').textContent = done;
-    $('map-stat-pending').textContent = pending;
+    $('map-stat-pending').textContent = total - done - ulang;
+    const ulangWrap = $('map-stat-ulang-wrap');
+    if (ulangWrap) {
+      ulangWrap.classList.toggle('hidden', ulang === 0);
+      $('map-stat-ulang').textContent = ulang;
+    }
 
     $('stat-total').textContent = total;
     $('stat-done').textContent = done;
@@ -569,8 +575,9 @@
     if (state.sortNearest && state.userLocation) {
       enriched.sort((a, b) => (a._dist == null ? Infinity : a._dist) - (b._dist == null ? Infinity : b._dist));
     } else {
-      // Default: BELUM di atas agar biller fokus ke sisa pekerjaan
-      enriched.sort((a, b) => (a.status === 'SUDAH' ? 1 : 0) - (b.status === 'SUDAH' ? 1 : 0));
+      // Prioritas: ULANG (Hitam) paling atas -> BELUM (Merah) -> SUDAH (Hijau)
+      const rankStatus = (s) => (s === 'ULANG' ? 0 : s === 'BELUM' ? 1 : 2);
+      enriched.sort((a, b) => rankStatus(a.status) - rankStatus(b.status));
     }
 
     if (!enriched.length) {
@@ -593,67 +600,59 @@
     $('pg-cust-prev').disabled = state.custPage <= 1;
     $('pg-cust-next').disabled = state.custPage >= totalPages;
 
-    const thumbItem = (url, label, extraCls = '') => {
-      if (url) {
-        return `<div class="mini-thumb ${extraCls}"><img src="${AppUtils.escapeHtml(url)}" class="zoomable-img" loading="lazy" alt="${AppUtils.escapeHtml(label)}" /><span>${AppUtils.escapeHtml(label)}</span></div>`;
-      }
-      return `<div class="mini-thumb ${extraCls}"><div class="thumb-empty">Belum ada</div><span>${AppUtils.escapeHtml(label)}</span></div>`;
-    };
-
     container.innerHTML = pageSlice
       .map((c) => {
         const isDone = c.status === 'SUDAH';
-        const distBadge = c._dist != null ? `<span class="meta-tag dist">${AppUtils.formatDistance(c._dist)}</span>` : '';
-        const orderBadge = state.routeIndexMap[c.idpel]
-          ? `<span class="meta-tag order-tag">Urutan #${state.routeIndexMap[c.idpel]}</span>`
-          : '';
-        const jamTag = c.jam_nyala !== '' && c.jam_nyala != null
-          ? `<span class="meta-tag">JN ${AppUtils.escapeHtml(c.jam_nyala)} jam</span>`
-          : '';
-        const kwhTag = c.pemakaian_kwh !== '' && c.pemakaian_kwh != null
-          ? `<span class="meta-tag">${AppUtils.escapeHtml(c.pemakaian_kwh)} kWh</span>`
-          : '';
+        const isUlang = c.status === 'ULANG';
+        const rowCls = isUlang ? 'is-ulang' : isDone ? 'is-done' : '';
+        const pillCls = isUlang ? 'ulang' : isDone ? 'done' : 'pending';
+        const pillTxt = isUlang ? 'ULANG' : isDone ? 'SUDAH' : 'BELUM';
 
-        // Strip thumbnail foto: Foto kWh, Foto Bangunan, + jika SUDAH tampilkan Foto Bukti Antar & Foto Rumah
-        let thumbsHtml =
-          thumbItem(c.foto_kwh, 'Foto kWh') +
-          thumbItem(c.foto_bangunan, 'Foto Bangunan');
-        if (isDone && c.eviden) {
-          thumbsHtml +=
-            thumbItem(c.eviden.foto_eviden_url, 'Bukti Antar', 'is-eviden') +
-            thumbItem(c.eviden.foto_rumah_url, 'Foto Rumah', 'is-eviden');
-        }
+        const metaParts = [`${AppUtils.escapeHtml(c.tarif || '-')}/${AppUtils.escapeHtml(c.daya || 0)} VA`];
+        if (c.jam_nyala !== '' && c.jam_nyala != null) metaParts.push(`JN ${AppUtils.escapeHtml(c.jam_nyala)}`);
+        if (c.pemakaian_kwh !== '' && c.pemakaian_kwh != null) metaParts.push(`${AppUtils.escapeHtml(c.pemakaian_kwh)} kWh`);
+        if (c._dist != null) metaParts.push(AppUtils.formatDistance(c._dist));
+        if (state.routeIndexMap[c.idpel]) metaParts.push(`Urutan #${state.routeIndexMap[c.idpel]}`);
+
+        const gmapsUrl = AppUtils.buildSingleGmapsUrl(c.lat, c.lng);
+        const noteHtml = isUlang && c.catatan_admin
+          ? `<div class="to-note-mini">Catatan: ${AppUtils.escapeHtml(c.catatan_admin)}</div>`
+          : '';
 
         return `
-          <div class="cust-card ${isDone ? 'is-done' : ''}" data-open-idpel="${AppUtils.escapeHtml(c.idpel)}">
-            <div class="cust-card-top">
-              <div>
-                <div class="cust-name">${AppUtils.escapeHtml(c.nama)}</div>
-                <div class="cust-idpel">${AppUtils.escapeHtml(c.idpel)}</div>
+          <div class="to-row ${rowCls}">
+            <div class="to-row-main">
+              <div class="to-row-line1">
+                ${c.unit ? `<span class="to-unit">${AppUtils.escapeHtml(c.unit)}</span>` : ''}
+                <span class="to-idpel">${AppUtils.escapeHtml(c.idpel)}</span>
+                <span class="to-name">${AppUtils.escapeHtml(c.nama)}</span>
+                <span class="status-pill ${pillCls}">${pillTxt}</span>
               </div>
-              <span class="status-pill ${isDone ? 'done' : 'pending'}">${isDone ? 'SUDAH' : 'BELUM'}</span>
+              <div class="to-row-line2">
+                <span>${metaParts.join(' • ')}</span>
+                <span class="to-dot-sep">|</span>
+                <span class="to-addr">${AppUtils.escapeHtml(c.alamat)}</span>
+              </div>
+              ${noteHtml}
             </div>
-            <div class="cust-addr">${AppUtils.escapeHtml(c.alamat)}</div>
-            <div class="cust-meta-row">
-              ${c.unit ? `<span class="meta-tag unit-tag">${AppUtils.escapeHtml(c.unit)}</span>` : ''}
-              <span class="meta-tag">${AppUtils.escapeHtml(c.tarif)} / ${AppUtils.escapeHtml(c.daya)} VA</span>
-              ${jamTag}
-              ${kwhTag}
-              ${orderBadge}
-              ${distBadge}
-              ${c.eviden ? `<span class="meta-tag">${AppUtils.escapeHtml(c.eviden.status_serah)}</span>` : ''}
+            <div class="to-row-right">
+              <a href="${gmapsUrl}" target="_blank" rel="noopener" class="row-act-btn" title="Buka rute di Google Maps">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+                Maps
+              </a>
+              <button type="button" class="row-act-btn primary" data-open-idpel="${AppUtils.escapeHtml(c.idpel)}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                View
+              </button>
             </div>
-            <div class="card-thumb-strip">${thumbsHtml}</div>
           </div>
         `;
       })
       .join('');
 
-    container.querySelectorAll('[data-open-idpel]').forEach((card) => {
-      card.addEventListener('click', (e) => {
-        // Jika klik langsung pada gambar thumbnail, biarkan lightbox zoom terbuka tanpa buka modal
-        if (e.target && e.target.classList && e.target.classList.contains('zoomable-img')) return;
-        const cust = state.customers.find((x) => x.idpel === card.dataset.openIdpel);
+    container.querySelectorAll('[data-open-idpel]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cust = state.customers.find((x) => x.idpel === btn.dataset.openIdpel);
         if (cust) openCustomerModal(cust);
       });
     });
@@ -803,11 +802,21 @@
     });
 
     const isDone = cust.status === 'SUDAH';
+    const isUlang = cust.status === 'ULANG';
     const isAdmin = state.session && state.session.user.role === 'admin';
 
     const pill = $('modal-status-pill');
-    pill.textContent = isDone ? 'SUDAH DIISI' : 'BELUM DIISI';
-    pill.className = 'status-pill ' + (isDone ? 'done' : 'pending');
+    pill.textContent = isUlang ? 'PERIKSA ULANG' : isDone ? 'SUDAH DIISI' : 'BELUM DIISI';
+    pill.className = 'status-pill ' + (isUlang ? 'ulang' : isDone ? 'done' : 'pending');
+
+    // Banner catatan admin untuk TO Periksa Ulang (Hitam)
+    const noteBox = $('modal-admin-note');
+    noteBox.classList.toggle('hidden', !isUlang);
+    if (isUlang) {
+      $('modal-admin-note-text').textContent = cust.catatan_admin
+        ? `Catatan Admin: ${cust.catatan_admin} — Data baru akan tersimpan sebagai kunjungan berikutnya tanpa menimpa data lama.`
+        : 'Admin meminta pemeriksaan / pengantaran ulang untuk pelanggan ini. Data baru akan tersimpan tanpa menimpa data sebelumnya.';
+    }
 
     $('modal-cust-name').textContent = cust.nama || '-';
     $('modal-cust-idpel').textContent = 'IDPEL: ' + cust.idpel;
@@ -836,10 +845,11 @@
     resetPhotoPreview('eviden');
     resetPhotoPreview('rumah');
 
-    // Jika sudah ada data eviden tercatat
-    if (isDone && cust.eviden) {
+    // Jika sudah pernah ada data eviden tercatat (baik SUDAH maupun ULANG)
+    if (cust.eviden) {
       $('recorded-eviden-box').classList.remove('hidden');
-      $('rec-waktu').textContent = cust.eviden.waktu_input || '-';
+      const kunjLabel = cust.eviden.kunjungan_ke ? `Kunjungan #${cust.eviden.kunjungan_ke} • ` : '';
+      $('rec-waktu').textContent = kunjLabel + (cust.eviden.waktu_input || '-');
       $('rec-status').textContent = cust.eviden.status_serah || '-';
       $('rec-petugas').textContent = `${cust.eviden.petugas_nama || cust.eviden.petugas_username || '-'}`;
       $('rec-ket').textContent = cust.eviden.keterangan || '-';
@@ -862,10 +872,16 @@
         $('rec-admin-gps-box').classList.add('hidden');
       }
 
-      // Sembunyikan form dulu agar rapi; biller bisa klik "Input Ulang" & Admin bisa "Ubah ke BELUM (Antar Ulang)"
-      $('eviden-form').classList.add('hidden');
-      $('btn-show-reinput').classList.remove('hidden');
-      $('btn-admin-reset-belum').classList.toggle('hidden', !isAdmin);
+      // Jika status ULANG -> langsung buka form input agar biller bisa kirim data baru tanpa menimpa data lama!
+      if (isUlang) {
+        $('eviden-form').classList.remove('hidden');
+        $('btn-show-reinput').classList.add('hidden');
+        $('btn-admin-reset-belum').classList.add('hidden');
+      } else {
+        $('eviden-form').classList.add('hidden');
+        $('btn-show-reinput').classList.remove('hidden');
+        $('btn-admin-reset-belum').classList.toggle('hidden', !isAdmin);
+      }
     } else {
       $('recorded-eviden-box').classList.add('hidden');
       $('btn-admin-reset-belum').classList.add('hidden');
@@ -1222,6 +1238,8 @@
           r.pemakaian_kwh !== '' && r.pemakaian_kwh != null ? `${AppUtils.escapeHtml(r.pemakaian_kwh)} kWh` : ''
         ].filter(Boolean).join(' • ');
 
+        const kunjBadge = `<span class="status-pill ${r.kunjungan_ke > 1 ? 'ulang' : ''}" style="${r.kunjungan_ke > 1 ? '' : 'background:#f1f5f9;color:#334155;'}">Kunjungan #${r.kunjungan_ke || 1}</span>`;
+
         return `
           <div class="report-card ${isWarn ? 'warn-border' : ''}">
             <div class="report-card-top">
@@ -1230,7 +1248,10 @@
                 <div class="cust-idpel">${r.unit ? AppUtils.escapeHtml(r.unit) + ' • ' : ''}${AppUtils.escapeHtml(r.idpel)} • ${AppUtils.escapeHtml(r.tarif)}/${AppUtils.escapeHtml(r.daya)} VA${extraEnergy ? ' • ' + extraEnergy : ''}</div>
                 <div class="muted-text">${AppUtils.escapeHtml(r.alamat)}</div>
               </div>
-              ${distBadge}
+              <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;">
+                ${kunjBadge}
+                ${distBadge}
+              </div>
             </div>
 
             <div class="recorded-meta">
@@ -1263,7 +1284,7 @@
             </div>
 
             <div class="recorded-actions">
-              <button type="button" class="btn btn-warn-outline btn-sm" data-reset-idpel="${AppUtils.escapeHtml(r.idpel)}" data-reset-nama="${AppUtils.escapeHtml(r.nama)}">Ubah ke BELUM (Cek / Antar Ulang)</button>
+              <button type="button" class="btn btn-dark btn-sm" data-reset-idpel="${AppUtils.escapeHtml(r.idpel)}" data-reset-nama="${AppUtils.escapeHtml(r.nama)}">Periksa Ulang (TO Hitam)</button>
             </div>
           </div>
         `;
@@ -1360,14 +1381,22 @@
   }
 
   async function resetCustomerToBelum(idpel, nama) {
-    if (!confirm(`Ubah status "${nama || idpel}" (${idpel}) menjadi BELUM agar bisa dicek / diantar ulang?`)) return;
+    const alasan = prompt(
+      `Tandai "${nama || idpel}" (${idpel}) sebagai PERIKSA ULANG (TO warna HITAM)?\n\nData input sebelumnya TIDAK akan dihapus/ditimpa.\nMasukkan catatan alasan (opsional):`,
+      'Foto/lokasi perlu diperiksa ulang'
+    );
+    if (alasan === null) return;
     try {
-      const res = await AppApi.request('resetCustomerStatus', { idpel, status: 'BELUM' });
+      const res = await AppApi.request('resetCustomerStatus', {
+        idpel,
+        status: 'ULANG',
+        catatan_admin: alasan.trim()
+      });
       if (!res.ok) {
         AppUtils.showToast(res.error || 'Gagal mengubah status.', 'error');
         return;
       }
-      AppUtils.showToast(`Status ${idpel} diubah ke BELUM (siap antar ulang).`, 'success');
+      AppUtils.showToast(`TO ${idpel} ditandai PERIKSA ULANG (pin hitam di peta).`, 'success');
       closeCustomerModal();
       await loadAllData(false);
     } catch (err) {

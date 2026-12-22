@@ -119,6 +119,14 @@
                 <span class="hud-val" id="map-stat-pending">0</span>
                 <span class="hud-lbl">Belum</span>
               </div>
+              <div id="map-stat-ulang-wrap" class="hud-ulang-group hidden">
+                <div class="hud-sep"></div>
+                <div class="hud-chip">
+                  <span class="hud-dot dot-black"></span>
+                  <span class="hud-val" id="map-stat-ulang">0</span>
+                  <span class="hud-lbl">Ulang</span>
+                </div>
+              </div>
             </div>
             <div id="map-unit-bar" class="hud-unit-wrap hidden">
               <select id="map-filter-unit" class="hud-unit-select" aria-label="Filter Unit">
@@ -152,6 +160,7 @@
           <!-- Legenda Ringkas -->
           <div class="map-legend">
             <span><i class="dot dot-red"></i>Belum</span>
+            <span><i class="dot dot-black"></i>Ulang</span>
             <span><i class="dot dot-green"></i>Sudah</span>
             <span id="legend-admin-gps" class="hidden"><i class="dot dot-indigo"></i>GPS Input</span>
           </div>
@@ -256,8 +265,9 @@
             </div>
             <div class="filter-chips">
               <button class="chip active" data-filter="ALL">Semua</button>
-              <button class="chip" data-filter="BELUM">Belum Diisi</button>
-              <button class="chip" data-filter="SUDAH">Sudah Diisi</button>
+              <button class="chip" data-filter="BELUM">Belum</button>
+              <button class="chip chip-ulang" data-filter="ULANG">Periksa Ulang</button>
+              <button class="chip" data-filter="SUDAH">Sudah</button>
               <button class="chip chip-sort" id="btn-sort-nearest">Urut Terdekat</button>
             </div>
           </div>
@@ -395,6 +405,12 @@
       </div>
 
       <div class="modal-body">
+        <!-- Catatan Admin jika status PERIKSA ULANG (TO Hitam) -->
+        <div id="modal-admin-note" class="admin-note-banner hidden">
+          <strong>Perlu Periksa Ulang (TO Hitam)</strong>
+          <div id="modal-admin-note-text">Admin meminta pemeriksaan / pengantaran ulang untuk pelanggan ini. Data baru akan tersimpan tanpa menimpa data sebelumnya.</div>
+        </div>
+
         <!-- Detail Data Pelanggan -->
         <div class="info-card">
           <div class="metrics-grid">
@@ -480,8 +496,8 @@
             </div>
           </div>
           <div class="recorded-actions">
-            <button id="btn-show-reinput" type="button" class="btn btn-outline btn-sm flex-1">Perbarui / Input Ulang Eviden</button>
-            <button id="btn-admin-reset-belum" type="button" class="btn btn-warn-outline btn-sm hidden">Ubah ke BELUM (Antar Ulang)</button>
+            <button id="btn-show-reinput" type="button" class="btn btn-outline btn-sm flex-1">Input Kunjungan Baru</button>
+            <button id="btn-admin-reset-belum" type="button" class="btn btn-dark btn-sm hidden">Periksa Ulang (TO Hitam)</button>
           </div>
         </div>
 
@@ -663,7 +679,7 @@
           <input id="input-csv-file" type="file" accept=".csv,text/csv" />
           <label class="checkbox-row">
             <input id="chk-reset-duplicate" type="checkbox" />
-            <span>Jika IDPEL sudah ada, ubah status menjadi <strong>BELUM</strong> (cek / antar ulang). Jika tidak dicentang, IDPEL dobel otomatis ditolak.</span>
+            <span>Jika IDPEL sudah ada, ubah status menjadi <strong>PERIKSA ULANG (TO Hitam)</strong> tanpa menghapus data lama. Jika tidak dicentang, IDPEL dobel otomatis ditolak.</span>
           </label>
           <div id="csv-preview-info" class="muted-text"></div>
           <button id="btn-run-csv-import" type="button" class="btn btn-primary btn-lg" disabled>Upload CSV ke Database</button>

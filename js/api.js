@@ -113,7 +113,7 @@ window.AppApi = (function () {
         })
         .map((c) => ({
           ...c,
-          status: c.status === 'SUDAH' || reportMap[c.idpel] ? 'SUDAH' : 'BELUM',
+          status: c.status === 'ULANG' ? 'ULANG' : (c.status === 'SUDAH' || reportMap[c.idpel] ? 'SUDAH' : 'BELUM'),
           eviden: reportMap[c.idpel] || null
         }));
 
@@ -138,9 +138,12 @@ window.AppApi = (function () {
         : Number((cust.lng + (Math.random() - 0.5) * 0.0004).toFixed(6));
       const jarak = Math.round(window.AppUtils.haversineMeters(cust.lat, cust.lng, hLat, hLng) || 0);
 
+      const prevCount = db.reports.filter((r) => r.idpel === cust.idpel).length;
+      const kunjunganKe = prevCount + 1;
       const rep = {
-        id_laporan: idLap,
+        id_laporan: idLap + '-K' + kunjunganKe,
         waktu_input: nowStr,
+        kunjungan_ke: kunjunganKe,
         unit: cust.unit || '',
         idpel: cust.idpel,
         nama: cust.nama,
@@ -164,6 +167,7 @@ window.AppApi = (function () {
       // Hapus laporan lama untuk IDPEL yang sama jika input ulang, atau simpan terbaru di belakang
       db.reports.push(rep);
       cust.status = 'SUDAH';
+      cust.catatan_admin = '';
       cust.updated_at = nowStr;
       saveDemoDb(db);
 
@@ -220,8 +224,8 @@ window.AppApi = (function () {
       if (sess.user.role !== 'admin') return { ok: false, error: 'Khusus Administrator.' };
       const c = db.customers.find((x) => x.idpel === payload.idpel);
       if (!c) return { ok: false, error: 'IDPEL tidak ditemukan.' };
-      c.status = payload.status || 'BELUM';
-      c.updated_at = '';
+      c.status = payload.status || 'ULANG';
+      c.catatan_admin = payload.catatan_admin || '';
       saveDemoDb(db);
       return { ok: true, idpel: c.idpel, status: c.status };
     }
