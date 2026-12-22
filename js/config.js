@@ -9,10 +9,10 @@
 window.APP_CONFIG = {
   APP_NAME: 'BILLER TO - Antar Surat',
   // Tempel URL Web App Google Apps Script Anda di sini (akhiran /exec):
-  APPS_SCRIPT_URL: '',
+  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbxXSOyeyNEVAVuXete-n16Yzql99HPGG04Hp4NvCVzwTYQfsTkkgi8czHY0de3mWL4/exec',
   // true = pakai data demo lokal (bisa langsung dicoba tanpa Google Sheets)
   // false = tersambung ke Google Spreadsheet via APPS_SCRIPT_URL
-  DEMO_MODE: true,
+  DEMO_MODE: false,
 
   // Pengaturan kompresi foto di HP (hemat kuota & cepat upload ke Google Drive)
   PHOTO_MAX_WIDTH: 1024,
