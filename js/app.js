@@ -9,6 +9,7 @@
     customers: [],
     units: [],
     reports: [],
+    users: [],
     activeTab: 'map',
     filterStatus: 'ALL',
     filterUnit: 'ALL',
@@ -119,9 +120,14 @@
       btn.textContent = 'Memeriksa akun...';
 
       try {
+        const ua = navigator.userAgent || '';
+        const os = /Android/i.test(ua) ? 'Android' : /iPhone|iPad/i.test(ua) ? 'iOS' : /Windows/i.test(ua) ? 'Windows' : 'Device';
+        const br = /Edg/i.test(ua) ? 'Edge' : /Chrome/i.test(ua) ? 'Chrome' : /Safari/i.test(ua) ? 'Safari' : /Firefox/i.test(ua) ? 'Firefox' : 'Web';
+
         const res = await AppApi.request('login', {
           username: $('login-username').value.trim(),
-          password: $('login-password').value
+          password: $('login-password').value,
+          device_info: `${os} • ${br}`
         });
         if (!res.ok) {
           errEl.textContent = res.error || 'Login gagal.';
@@ -175,6 +181,7 @@
       const res = await AppApi.request('getCustomers');
       if (!res.ok) {
         if (res.code === 'UNAUTHORIZED') {
+          AppUtils.showToast('Sesi berakhir atau akun login di perangkat lain. Silakan login ulang.', 'warn', 4500);
           logout(false);
           return;
         }
@@ -205,11 +212,13 @@
       }
 
       if (state.session && state.session.user.role === 'admin') {
-        const repRes = await AppApi.request('getReports');
-        if (repRes.ok) {
-          state.reports = repRes.reports || [];
-          renderAdminView();
-        }
+        const [repRes, usrRes] = await Promise.all([
+          AppApi.request('getReports'),
+          AppApi.request('getUsers')
+        ]);
+        if (repRes.ok) state.reports = repRes.reports || [];
+        if (usrRes.ok) state.users = usrRes.users || [];
+        renderAdminView();
       }
     } catch (err) {
       AppUtils.showToast(err.message || 'Gagal memuat data.', 'error');
@@ -1002,6 +1011,12 @@
       const res = await AppApi.request('submitEviden', payload);
 
       if (!res.ok) {
+        if (res.code === 'UNAUTHORIZED') {
+          AppUtils.showToast('Akun Anda dipakai login di perangkat lain. Silakan login ulang.', 'error', 5000);
+          closeCustomerModal();
+          logout(false);
+          return;
+        }
         if (res.code === 'BUSY') {
           AppUtils.enqueueEviden(payload);
           updateQueueBadge();
@@ -1198,7 +1213,78 @@
       uniqueOfficers.map((u) => `<option value="${AppUtils.escapeHtml(u)}">${AppUtils.escapeHtml(u)}</option>`).join('');
     if (uniqueOfficers.includes(prevVal)) sel.value = prevVal;
 
+    renderAdminUsersList();
     renderAdminReportsList();
+  }
+
+  function renderAdminUsersList() {
+    const el = $('admin-users-list');
+    if (!el) return;
+    if (!state.users.length) {
+      el.innerHTML = '<div class="muted-text">Belum ada data user. Klik "Tambah User" untuk menambahkan petugas biller.</div>';
+      return;
+    }
+    el.innerHTML = state.users
+      .map((u) => {
+        const isActive = u.aktif === 'YA';
+        const isSelf = state.session && state.session.user.username === u.username;
+        const statusBadge = !isActive
+          ? '<span class="status-pill pending">NONAKTIF</span>'
+          : u.is_online
+          ? '<span class="status-pill done">ONLINE</span>'
+          : '<span class="status-pill" style="background:#f1f5f9;color:#64748b;">OFFLINE</span>';
+        const loginMeta = u.is_online
+          ? `Login: ${AppUtils.escapeHtml(u.login_at || '-')} (${AppUtils.escapeHtml(u.device_info || '-')})`
+          : 'Belum sedang login';
+        const kickBtn = u.is_online && !isSelf
+          ? `<button type="button" class="row-act-btn" data-kick-user="${AppUtils.escapeHtml(u.username)}">Keluarkan</button>`
+          : '';
+        const toggleBtn = !isSelf
+          ? `<button type="button" class="row-act-btn ${isActive ? '' : 'primary'}" data-toggle-user="${AppUtils.escapeHtml(u.username)}" data-next-aktif="${isActive ? 'TIDAK' : 'YA'}">${isActive ? 'Nonaktifkan' : 'Aktifkan'}</button>`
+          : '';
+        return `
+          <div class="lb-row">
+            <div class="lb-info">
+              <strong>${AppUtils.escapeHtml(u.nama)} <span class="muted-text">(${AppUtils.escapeHtml(u.username)} • ${AppUtils.escapeHtml(u.role.toUpperCase())} • Unit: ${AppUtils.escapeHtml(u.unit)})</span></strong>
+              <span>${loginMeta}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+              ${statusBadge}
+              ${kickBtn}
+              ${toggleBtn}
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    el.querySelectorAll('[data-kick-user]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const uname = btn.dataset.kickUser;
+        if (!confirm(`Paksa logout sesi aktif user "${uname}"?`)) return;
+        const res = await AppApi.request('forceLogoutUser', { username: uname });
+        if (res.ok) {
+          AppUtils.showToast(`Sesi ${uname} berhasil dikeluarkan.`, 'success');
+          await loadAllData(false);
+        } else {
+          AppUtils.showToast(res.error || 'Gagal mengeluarkan sesi.', 'error');
+        }
+      });
+    });
+
+    el.querySelectorAll('[data-toggle-user]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const uname = btn.dataset.toggleUser;
+        const nextAktif = btn.dataset.nextAktif;
+        const res = await AppApi.request('toggleUserActive', { username: uname, aktif: nextAktif });
+        if (res.ok) {
+          AppUtils.showToast(`Akun ${uname} sekarang ${nextAktif === 'YA' ? 'AKTIF' : 'NONAKTIF'}.`, 'success');
+          await loadAllData(false);
+        } else {
+          AppUtils.showToast(res.error || 'Gagal mengubah status akun.', 'error');
+        }
+      });
+    });
   }
 
   function renderAdminReportsList() {
@@ -1513,6 +1599,7 @@
       AppUtils.showToast('Akun petugas berhasil dibuat.', 'success');
       $('create-user-form').reset();
       $('user-modal').classList.add('hidden');
+      await loadAllData(false);
     } catch (err) {
       AppUtils.showToast(err.message, 'error');
     }

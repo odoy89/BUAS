@@ -30,17 +30,15 @@ var SESSION_HOURS = 16;
 function setupSpreadsheet() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  // 1. Sheet USERS
+  // 1. Sheet USERS (bersih: hanya menyisakan akun Admin; biller ditambah oleh Admin)
   var shUsers = getOrCreateSheet_(ss, SHEET_USERS);
   if (shUsers.getLastRow() === 0) {
     shUsers.appendRow(['username', 'password_hash', 'nama_petugas', 'role', 'unit', 'aktif']);
     formatHeader_(shUsers, '#004764');
     shUsers.appendRow(['admin', hashPassword_('admin123'), 'Administrator', 'admin', 'ALL', 'YA']);
-    shUsers.appendRow(['biller1', hashPassword_('123456'), 'Asep Suryana', 'biller', '17100', 'YA']);
-    shUsers.appendRow(['biller2', hashPassword_('123456'), 'Budi Santoso', 'biller', '17180', 'YA']);
   }
 
-  // 2. Sheet DATA_PELANGGAN (Master TO)
+  // 2. Sheet DATA_PELANGGAN (bersih: hanya header, siap diisi Master TO asli)
   var shPel = getOrCreateSheet_(ss, SHEET_PELANGGAN);
   if (shPel.getLastRow() === 0) {
     shPel.appendRow([
@@ -50,22 +48,6 @@ function setupSpreadsheet() {
       'petugas_assigned', 'status', 'catatan_admin', 'updated_at'
     ]);
     formatHeader_(shPel, '#004764');
-
-    shPel.appendRow([
-      '17100', '531001234501', 'H. Dedi Mulyadi', 'R1', 1300,
-      'Jl. Radin Intan No. 12, Tanjung Karang', -5.417520, 105.258310,
-      '', '', 142.5, 185, 'biller1', 'BELUM', '', ''
-    ]);
-    shPel.appendRow([
-      '17120', '531001234502', 'Siti Aminah', 'R1M', 900,
-      'Jl. Kartini No. 45, Tanjung Karang', -5.414820, 105.255910,
-      '', '', 98.2, 88, 'biller1', 'BELUM', '', ''
-    ]);
-    shPel.appendRow([
-      '17180', '531001234503', 'Toko Makmur Jaya', 'B1', 2200,
-      'Jl. Ikan Hiu No. 88, Teluk Betung', -5.444230, 105.262420,
-      '', '', 215.0, 473, 'biller2', 'BELUM', '', ''
-    ]);
   }
 
   // 3. Sheet LAPORAN_EVIDEN (Append-only: data lama TIDAK pernah ditimpa!)
@@ -80,10 +62,10 @@ function setupSpreadsheet() {
     formatHeader_(shLap, '#005b7f');
   }
 
-  // 4. Sheet SESSIONS
+  // 4. Sheet SESSIONS (1 biller = 1 sesi aktif + tracking perangkat & waktu login)
   var shSess = getOrCreateSheet_(ss, SHEET_SESSIONS);
   if (shSess.getLastRow() === 0) {
-    shSess.appendRow(['token', 'username', 'nama_petugas', 'role', 'unit', 'expires_at']);
+    shSess.appendRow(['token', 'username', 'nama_petugas', 'role', 'unit', 'expires_at', 'login_at', 'device_info']);
     formatHeader_(shSess, '#334155');
     shSess.hideSheet();
   }
@@ -226,6 +208,10 @@ function doPost(e) {
         return jsonResponse_(handleCreateUser_(session, body));
       case 'getUsers':
         return jsonResponse_(handleGetUsers_(session));
+      case 'forceLogoutUser':
+        return jsonResponse_(handleForceLogoutUser_(session, body));
+      case 'toggleUserActive':
+        return jsonResponse_(handleToggleUserActive_(session, body));
       default:
         return jsonResponse_({ ok: false, error: 'Action tidak dikenal: ' + action });
     }
@@ -270,13 +256,28 @@ function handleLogin_(body) {
 
       var token = Utilities.getUuid() + '-' + Utilities.getUuid().slice(0, 8);
       var expiresAt = new Date(Date.now() + SESSION_HOURS * 3600 * 1000).toISOString();
+      var loginAt = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd HH:mm:ss');
+      var deviceInfo = String(body.device_info || 'Browser').slice(0, 80);
 
       var lock = LockService.getScriptLock();
       lock.waitLock(15000);
       try {
         var shSess = getOrCreateSheet_(ss, SHEET_SESSIONS);
+        ensureColumnsByName_(shSess, ['login_at', 'device_info'], '#334155');
         cleanupExpiredSessions_(shSess);
-        shSess.appendRow([token, rowUser, rowNama, rowRole, rowUnit, expiresAt]);
+
+        // ATURAN 1 USER BILLER = 1 PERANGKAT AKTIF:
+        // Hapus semua sesi aktif lama milik biller ini sehingga tidak bisa dipakai 2 HP bersamaan!
+        if (rowRole !== 'admin') {
+          var sRows = shSess.getDataRange().getValues();
+          for (var s = sRows.length - 1; s >= 1; s--) {
+            if (String(sRows[s][1] || '').trim().toLowerCase() === rowUser) {
+              shSess.deleteRow(s + 1);
+            }
+          }
+        }
+
+        shSess.appendRow([token, rowUser, rowNama, rowRole, rowUnit, expiresAt, loginAt, deviceInfo]);
       } finally {
         lock.releaseLock();
       }
@@ -887,18 +888,101 @@ function handleGetUsers_(session) {
   if (session.role !== 'admin') return { ok: false, code: 'FORBIDDEN', error: 'Hanya Admin.' };
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var shUsers = ss.getSheetByName(SHEET_USERS);
+  var shSess = ss.getSheetByName(SHEET_SESSIONS);
+
+  // Petakan sesi aktif per username agar Admin bisa melihat siapa yang sedang login
+  var activeSessMap = {};
+  if (shSess && shSess.getLastRow() > 1) {
+    var sRows = shSess.getDataRange().getValues();
+    var now = Date.now();
+    for (var s = 1; s < sRows.length; s++) {
+      var exp = new Date(sRows[s][5]).getTime();
+      if (isNaN(exp) || exp < now) continue;
+      var uKey = String(sRows[s][1] || '').trim().toLowerCase();
+      activeSessMap[uKey] = {
+        login_at: formatDateCell_(sRows[s][6] || ''),
+        device_info: String(sRows[s][7] || 'Aktif')
+      };
+    }
+  }
+
   var rows = shUsers.getDataRange().getValues();
   var users = [];
   for (var i = 1; i < rows.length; i++) {
+    var uname = String(rows[i][0] || '').trim().toLowerCase();
+    if (!uname) continue;
+    var act = activeSessMap[uname] || null;
     users.push({
-      username: String(rows[i][0] || '').trim(),
+      username: uname,
       nama: String(rows[i][2] || '').trim(),
       role: String(rows[i][3] || 'biller').trim().toLowerCase(),
       unit: String(rows[i][4] || 'ALL').trim(),
-      aktif: String(rows[i][5] || 'YA').trim().toUpperCase()
+      aktif: String(rows[i][5] || 'YA').trim().toUpperCase(),
+      is_online: Boolean(act),
+      login_at: act ? act.login_at : '',
+      device_info: act ? act.device_info : ''
     });
   }
   return { ok: true, users: users };
+}
+
+function handleForceLogoutUser_(session, body) {
+  if (session.role !== 'admin') return { ok: false, code: 'FORBIDDEN', error: 'Hanya Admin.' };
+  var targetUser = String(body.username || '').trim().toLowerCase();
+  if (!targetUser) return { ok: false, error: 'Username wajib ada.' };
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var shSess = ss.getSheetByName(SHEET_SESSIONS);
+    if (shSess && shSess.getLastRow() > 1) {
+      var rows = shSess.getDataRange().getValues();
+      for (var i = rows.length - 1; i >= 1; i--) {
+        if (String(rows[i][1] || '').trim().toLowerCase() === targetUser) {
+          shSess.deleteRow(i + 1);
+        }
+      }
+    }
+    return { ok: true, message: 'Sesi aktif ' + targetUser + ' berhasil dikeluarkan.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleToggleUserActive_(session, body) {
+  if (session.role !== 'admin') return { ok: false, code: 'FORBIDDEN', error: 'Hanya Admin.' };
+  var targetUser = String(body.username || '').trim().toLowerCase();
+  var nextAktif = String(body.aktif || 'TIDAK').trim().toUpperCase();
+  if (!targetUser) return { ok: false, error: 'Username wajib ada.' };
+  if (targetUser === session.username) return { ok: false, error: 'Tidak bisa menonaktifkan akun Anda sendiri.' };
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var shUsers = ss.getSheetByName(SHEET_USERS);
+    var rows = shUsers.getDataRange().getValues();
+    for (var i = 1; i < rows.length; i++) {
+      if (String(rows[i][0] || '').trim().toLowerCase() === targetUser) {
+        shUsers.getRange(i + 1, 6).setValue(nextAktif);
+        // Jika dinonaktifkan, langsung keluarkan sesi aktifnya juga
+        if (nextAktif !== 'YA') {
+          var shSess = ss.getSheetByName(SHEET_SESSIONS);
+          if (shSess && shSess.getLastRow() > 1) {
+            var sRows = shSess.getDataRange().getValues();
+            for (var s = sRows.length - 1; s >= 1; s--) {
+              if (String(sRows[s][1] || '').trim().toLowerCase() === targetUser) shSess.deleteRow(s + 1);
+            }
+          }
+        }
+        return { ok: true, username: targetUser, aktif: nextAktif };
+      }
+    }
+    return { ok: false, error: 'User tidak ditemukan.' };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function handleCreateUser_(session, body) {

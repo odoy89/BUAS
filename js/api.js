@@ -263,6 +263,35 @@ window.AppApi = (function () {
       return { ok: true, idpel: c.idpel, kind: payload.kind, url: payload.photo_base64 };
     }
 
+    if (action === 'getUsers') {
+      if (sess.user.role !== 'admin') return { ok: false, error: 'Hanya Admin.' };
+      return {
+        ok: true,
+        users: db.users.map((u) => ({
+          username: u.username,
+          nama: u.nama,
+          role: u.role,
+          unit: u.unit || 'ALL',
+          aktif: u.aktif || 'YA',
+          is_online: u.username === sess.user.username,
+          login_at: u.username === sess.user.username ? window.AppUtils.formatNowIndo() : '',
+          device_info: u.username === sess.user.username ? 'Perangkat Ini' : ''
+        }))
+      };
+    }
+
+    if (action === 'forceLogoutUser') {
+      if (sess.user.role !== 'admin') return { ok: false, error: 'Hanya Admin.' };
+      return { ok: true, message: 'Sesi user dikeluarkan (Demo).' };
+    }
+
+    if (action === 'toggleUserActive') {
+      if (sess.user.role !== 'admin') return { ok: false, error: 'Hanya Admin.' };
+      const u = db.users.find((x) => x.username === payload.username);
+      if (u) { u.aktif = payload.aktif; saveDemoDb(db); }
+      return { ok: true };
+    }
+
     if (action === 'createUser') {
       if (sess.user.role !== 'admin') return { ok: false, error: 'Khusus Administrator.' };
       const u = String(payload.username || '').trim().toLowerCase();
